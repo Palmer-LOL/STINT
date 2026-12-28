@@ -1,0 +1,21 @@
+# Local exports and the derived replay contain third-party race data.
+/raw/
+/data/
+/exports/
+/replay.json.gz
+/Daytona-2026.html
+/dist/
+*.csv
+*.CSV
+/stops.json
+/*Pit*Stops*.JSON
+*.zip
+
+# Development environments
+__pycache__/
+*.py[cod]
+.venv/
+node_modules/
+.env
+.env.*
+.DS_Store

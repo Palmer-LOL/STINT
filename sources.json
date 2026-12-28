@@ -1,0 +1,26 @@
+{
+  "grid.csv": {
+    "url": "https://imsa.results.alkamelcloud.com/Results/26_2026/02_Daytona%20International%20Speedway/01_IMSA%20WeatherTech%20SportsCar%20Championship/202601241340_Race/00_Starting%20Grids/02_Grid_Race_Official.CSV",
+    "sha256": "9ec3ca60e0e658f58d01538469ff34b0df94788f4aaffc5149081620f19ef550"
+  },
+  "official.csv": {
+    "url": "https://imsa.results.alkamelcloud.com/Results/26_2026/02_Daytona%20International%20Speedway/01_IMSA%20WeatherTech%20SportsCar%20Championship/202601241340_Race/24_Hour%2024/03_Results_Race_Official.CSV",
+    "sha256": "3048e0574444d5d7b283ac6dded52e3b82a96a38cec148316d9fdb9e1d7685a9"
+  },
+  "lap.csv": {
+    "url": "https://imsa.results.alkamelcloud.com/Results/26_2026/02_Daytona%20International%20Speedway/01_IMSA%20WeatherTech%20SportsCar%20Championship/202601241340_Race/24_Hour%2024/23_Time%20Cards_Race.CSV",
+    "sha256": "9136f3ee12926a7263dda0ab5698a10a6a842e5fffc614863e5b25f19adb4027"
+  },
+  "rc.csv": {
+    "url": "https://imsa.results.alkamelcloud.com/Results/26_2026/02_Daytona%20International%20Speedway/01_IMSA%20WeatherTech%20SportsCar%20Championship/202601241340_Race/24_Hour%2024/25_FlagsAnalysisWithRCMessages_Race.CSV",
+    "sha256": "db7417fc0f924bb8dd27648cd586868bf4a314cdf015e7061113cead2d371949"
+  },
+  "stops.json": {
+    "url": "https://imsa.results.alkamelcloud.com/Results/26_2026/02_Daytona%20International%20Speedway/01_IMSA%20WeatherTech%20SportsCar%20Championship/202601241340_Race/24_Hour%2024/20_Pit%20Stops%20Time%20Cards_Race.JSON",
+    "sha256": "98be80916906f7a3cb4b1de33084941809ef625d53c9366476bfef7338b213dd"
+  },
+  "weather.csv": {
+    "url": "https://imsa.results.alkamelcloud.com/Results/26_2026/02_Daytona%20International%20Speedway/01_IMSA%20WeatherTech%20SportsCar%20Championship/202601241340_Race/24_Hour%2024/26_Weather_Race.CSV",
+    "sha256": "55b5cf937f484b5b29022862a87fad236c4b8f91247a458da51dda66ac5dd8c2"
+  }
+}

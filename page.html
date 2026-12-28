@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark"><meta name="theme-color" content="#0b0e13">
+<title>STINT · Daytona 24 / 2026</title>
+<style>/*FONTS*/
+/*CSS*/</style></head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0" aria-hidden="true">
+<defs>
+<symbol id="flag" viewBox="0 0 24 24"><path d="M4 21V4c6-5 10 4 16 0v10c-6 4-10-5-16 0" /></symbol>
+<symbol id="watch" viewBox="0 0 24 24"><circle cx="12" cy="14" r="8"/><path d="M12 10v4l3 1M9 2h6m-3 0v4m6 2 2-2"/></symbol>
+<symbol id="history" viewBox="0 0 24 24"><path d="M3 5v5h5m-5 0a9 9 0 1 1 2 8M12 7v5l3 2"/></symbol>
+<symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.2"/></symbol>
+<symbol id="back" viewBox="0 0 24 24"><path d="m12 6-8 6 8 6zm9 0-8 6 8 6z" fill="currentColor" stroke-width="1"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l14-8z" fill="currentColor"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="5" stroke-linecap="butt"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="xclose" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+<symbol id="swap" viewBox="0 0 24 24"><path d="M3 7h17l-4-4M21 17H4l4 4"/></symbol>
+<symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.7"/><path d="m15 15 6 6"/></symbol>
+<symbol id="temp" viewBox="0 0 24 24"><path d="M9 13V5a3 3 0 0 1 6 0v8a5 5 0 1 1-6 0zM12 10v7"/></symbol>
+<symbol id="pit" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 17V7h3a3 3 0 1 1 0 6h-3"/></symbol>
+<symbol id="bars" viewBox="0 0 24 24"><path d="M4 20V9m5 11V4m5 16v-6m5 6V7" stroke-width="3"/></symbol>
+</defs></svg>
+<main>
+<header class="row">
+  <div class="logo row"><svg width="33" height="30" aria-hidden="true" viewBox="0 0 40 32"><path fill="currentColor" d="M12 2H40L36 9H10l-2 4h25l-9 17H0l4-7h18l2-4H2Z"/></svg>STINT</div>
+  <div class="event row"><h1>Rolex 24 at Daytona</h1><span class="year">2026</span></div>
+  <div class="right row">
+    <span id="wx"></span><button id="about" class="icon" aria-label="About the replay" title="Data and controls"><svg><use href="#info"/></svg></button>
+    <button id="catch" class="primary"><svg><use href="#history"/></svg>Catch up</button>
+  </div>
+</header>
+<div id="loading">Opening Daytona timing archive…</div>
+<div id="app" hidden>
+<section class="timeline panel">
+  <div class="transport row">
+    <button id="prev" class="icon" aria-label="Back one minute" title="Back one minute (←)"><svg><use href="#back"/></svg></button>
+    <button id="toggle" class="primary icon" aria-label="Play replay" title="Play or pause (space)"><svg><use href="#play"/></svg></button>
+    <button id="next" class="icon" aria-label="Forward one minute" title="Forward one minute (→)"><svg style="transform:rotate(180deg)"><use href="#back"/></svg></button>
+    <select id="rate" aria-label="Playback speed"><option value="1">1×</option><option value="5">5×</option><option value="10" selected>10×</option><option value="30">30×</option><option value="60">60×</option><option value="300">300×</option><option value="900">900×</option></select>
+  </div>
+  <button id="clock" title="Jump to a race time"><span class="eyebrow"><i></i>Replay · elapsed</span><b id="time"></b></button>
+  <div class="seeker">
+    <div class="row trackline"><span id="day"></span><span class="right row"><i class="swatch"></i>Full course yellow</span></div>
+    <div class="track"><div id="strip"></div><div id="progress"></div><span id="knob"></span><input id="cursor" type="range" min="0" step="1" aria-label="Race elapsed time"><output id="hint" hidden></output></div>
+    <div class="hours row" id="hours"></div>
+  </div>
+  <div class="jump"><span id="status" class="row"></span><button id="jump">Jump to <svg><use href="#down"/></svg></button></div>
+</section>
+<div id="layout">
+<section class="panel tower">
+  <div class="row title"><h2>Standings</h2><span id="field"></span>
+    <button class="right icon" id="find" title="Search all cars" aria-label="Search all cars"><svg><use href="#search"/></svg></button></div>
+  <div id="tabs" class="row"></div>
+  <div id="searchBox" hidden><input id="query" type="search" placeholder="Car, team or driver" aria-label="Car, team or driver" autocomplete="off"></div>
+  <div class="columns eyebrow"><span>Pos</span><span>Car</span><span>Driver / Team</span><button id="order" title="Switch between leader gap, interval and last lap">Gap</button></div>
+  <div id="rank" aria-label="Select a car"></div>
+</section>
+<section class="panel focus">
+  <div class="top row">
+    <div id="selected"></div><div id="machine" aria-hidden="true"></div>
+  </div>
+  <div id="stats"></div>
+</section>
+<section class="panel pace">
+  <div class="row heading"><h2>Lap analysis</h2>
+    <div class="right row"><div class="seg row" id="modes"><button data-mode="pace" aria-pressed="true">Pace</button><button data-mode="gap" aria-pressed="false">Gap</button><button data-mode="table" aria-pressed="false">Sectors</button></div>
+    <select id="length" aria-label="Laps to show"><option value="10">10 laps</option><option value="20" selected>20 laps</option><option value="40">40 laps</option><option value="80">80 laps</option></select></div>
+  </div>
+  <div class="leg row"><span id="line1"></span><span id="versus"><select id="other" aria-label="Compare with another car in class"></select></span><span id="trend" class="right"></span></div>
+  <div id="plot"><canvas id="graph" aria-label="Lap time comparison, select a lap to replay"></canvas><div id="hover" hidden></div><div id="noData" hidden></div></div>
+  <div id="lapRows" hidden></div><div id="caption"></div>
+</section>
+<div id="lower">
+  <section class="panel stint"><div class="row heading"><h2>Driver stints</h2><button class="right text" id="stints">All stops <span>↗</span></button></div><div id="stint"></div></section>
+  <section class="panel log"><div class="row heading"><h2>Race log</h2><select id="scope" aria-label="Filter events" class="right"><option value="focus">Selected car</option><option value="stops">Pit stops</option><option value="control">Race control</option></select></div><div id="events"></div></section>
+</div>
+</div>
+<footer class="row">Daytona International Speedway · Jan 24–25, 2026 <button class="text right" id="sources">Timing sources &amp; methodology</button></footer>
+</div></main>
+<dialog id="dialog" aria-labelledby="heading"><div id="dialogBar" class="row"><h2 id="heading"></h2><button class="icon right" id="close" aria-label="Close dialog"><svg><use href="#xclose"/></svg></button></div><div id="body"></div></dialog>
+<script type="application/octet-stream" id="data">PAYLOAD</script>
+<script>/*ENGINE*/</script><script>/*CAR*/</script><script>/*APP*/</script>
+</body></html>

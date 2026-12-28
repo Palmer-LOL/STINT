@@ -3,6 +3,10 @@
 /data/
 /exports/
 /replay.json.gz
+*.ndjson
+*.jsonl
+*.ndjson.gz
+*.jsonl.gz
 /Daytona-2026.html
 /dist/
 *.csv

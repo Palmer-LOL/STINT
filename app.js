@@ -244,10 +244,10 @@ function renderStint(s) {
   let stack = '';
   for (const [a, b, i] of c.runs) {
     if (a > t) break;
-    const length = Math.max(0, Math.min(t, b) - a);
+    const length = Math.max(0, Math.min(s.stintUntil, b) - a);
     times[i] += length;
     if (length)
-      stack += `<button style="background:${carColors[i]};flex:${length}" title="${esc(c.drivers[i])} · ${clock(a)} → ${clock(Math.min(t, b))}" aria-label="Go to ${esc(c.drivers[i])} at ${clock(a)}" data-t="${a}"></button>`;
+      stack += `<button style="background:${carColors[i]};flex:${length}" title="${esc(c.drivers[i])} · ${clock(a)} → ${clock(Math.min(s.stintUntil, b))}" aria-label="Go to ${esc(c.drivers[i])} at ${clock(a)}" data-t="${a}"></button>`;
   }
   const markCurrent = !['Retired', 'Finished', 'In pits'].includes(s.state);
   const typical = race.typicalRun(c, t);

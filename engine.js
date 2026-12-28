@@ -15,36 +15,69 @@ function median(list) {
     m = a.length >> 1;
   return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
 }
+// Legacy snapshots have English messages only. A timing adapter can supply
+// the procedure explicitly, including null for a message with no effect.
+function replayControlPhase(message) {
+  const call = message.toUpperCase().replace(/[- ]/g, '');
+  if (call === 'COMMENCEPASSAROUND') return 'pass-around';
+  if (call === 'COMMENCEFINALWAVEBY') return 'final-wave-by';
+  if (/^(THE(PASSAROUND|FINALWAVEBY)ISCOMPLETE|PITSOPEN|PREPAREFOR|COMMENCE)/.test(call))
+    return 'end';
+  return null;
+}
 class Replay {
   constructor(data) {
     if (data.version !== 1) throw Error('Unsupported session format');
     Object.assign(this, data);
     this.byNum = new Map(this.cars.map((c) => [c.n, c]));
-    this.yellows = this.flags.flatMap(([t, f], i) =>
-      f === 'FCY' ? [[t, this.flags[i + 1][0]]] : [],
-    );
-    this.checkered = this.flags.find((x) => x[1] === 'FF')[0];
-    for (const c of this.cars) {
+    this.officialAt = data.officialAt ?? this.end;
+    this.refreshFlags();
+    this.refreshGrid();
+    for (const c of this.cars) this.refreshCar(c);
+  }
+  refreshGrid() {
+    for (const c of this.cars)
       c.gridClass = 1 + this.cars.filter((b) => b.cls === c.cls && b.grid < c.grid).length;
-      c.runs = [];
-      c.history = [];
-      let first = 0,
-        who = 0,
-        run = 0;
-      c.pits.forEach(([enter, exit, from, to], i) => {
-        c.history.push([enter, 'in', i], [exit, 'out', i]);
-        if (from !== to) {
-          c.runs.push([first, enter, who]);
-          first = exit;
-          who = to;
-        }
-        if (enter - run > 1800000 && !this.yellowTime(run, enter))
-          c.history.push([enter, 'fuel', enter - run]);
-        run = exit;
-      });
-      c.runs.push([first, c.out ?? c.laps.at(-1)[0], who]);
-      c.journal = this.rc.filter((x) => x[2].includes(c.n));
-    }
+  }
+  refreshFlags() {
+    this.yellows = this.flags.flatMap(([t, f], i) =>
+      f === 'FCY' ? [[t, this.flags[i + 1]?.[0] ?? Infinity]] : [],
+    );
+    this.checkered = this.flags.find((x) => x[1] === 'FF')?.[0] ?? Infinity;
+  }
+  refreshCar(c) {
+    c.runs = [];
+    c.history = [];
+    let first = 0,
+      who = 0,
+      run = 0;
+    c.pits.forEach(([enter, exit, from, to], i) => {
+      c.history.push([enter, 'in', i]);
+      if (Number.isFinite(exit)) c.history.push([exit, 'out', i]);
+      if (to !== null && from !== to) {
+        c.runs.push([first, enter, who]);
+        first = exit;
+        who = to;
+      }
+      if (enter - run > 1800000 && this.greenBetween(run, enter))
+        c.history.push([enter, 'fuel', enter - run]);
+      run = exit;
+    });
+    c.runs.push([first, this.runEnd(c), who]);
+    c.journal = this.rc.filter((x) => x[2].includes(c.n));
+  }
+  runEnd(c) {
+    const last = c.laps.at(-1)?.[0];
+    return c.out ?? (last >= this.checkered ? last : Infinity);
+  }
+  flagAt(t) {
+    return this.flags[countAt(this.flags, t) - 1]?.[1] ?? 'UNKNOWN';
+  }
+  greenBetween(a, b) {
+    if (this.flagAt(a) !== 'GF') return false;
+    for (let i = countAt(this.flags, a); i < this.flags.length && this.flags[i][0] < b; i++)
+      if (this.flags[i][1] !== 'GF') return false;
+    return true;
   }
   yellowTime(a, b) {
     return this.yellows.reduce((s, [u, v]) => s + Math.max(0, Math.min(b, v) - Math.max(a, u)), 0);
@@ -60,6 +93,8 @@ class Replay {
     const who = pit ? (box ? pit[2] : pit[3]) : 0;
     const run = c.runs[countAt(c.runs, t) - 1];
     const until = done ? last[0] : retired ? c.out : t;
+    // Credit time in pit lane only when a same-driver exit is known.
+    const stintUntil = box ? Math.min(until, pit[0]) : until;
     return {
       c,
       n,
@@ -70,7 +105,8 @@ class Replay {
       who,
       driver: c.drivers[who],
       until,
-      stint: Math.max(0, Math.min(until, run[1]) - run[0]),
+      stintUntil,
+      stint: Math.max(0, Math.min(stintUntil, run[1]) - run[0]),
       state: retired
         ? 'Retired'
         : done
@@ -88,11 +124,11 @@ class Replay {
     const all = this.cars
       .map((c) => this.sample(c, t))
       .sort((a, b) =>
-        t >= this.end
+        t >= this.officialAt
           ? a.c.finish - b.c.finish
           : b.n - a.n || (a.last?.[0] || 0) - (b.last?.[0] || 0) || a.c.grid - b.c.grid,
       );
-    const classes = {},
+    const classes = Object.create(null),
       ids = new Map();
     all.forEach((s, i) => {
       const list = (classes[s.c.cls] ??= []);
@@ -105,7 +141,7 @@ class Replay {
       classes,
       ids,
       t,
-      flag: this.flags[countAt(this.flags, t) - 1][1],
+      flag: this.flagAt(t),
       wx: this.weather[countAt(this.weather, t) - 1],
     };
   }
@@ -149,10 +185,10 @@ class Replay {
             prev = c.laps[i - 1];
           return (
             prev[0] < since ||
-            lap[6] ||
-            prev[6] ||
+            lap[6] !== 0 ||
+            prev[6] !== 0 ||
             lap[2] !== prev[2] ||
-            this.yellowTime(prev[0], lap[0]) > 0
+            !this.greenBetween(prev[0], lap[0])
           );
         })
       )
@@ -208,7 +244,7 @@ class Replay {
       .sort((a, b) => a[0] - b[0]);
     const record = (at) => {
       rows.sort((a, b) =>
-        at >= this.end
+        at >= this.officialAt
           ? a.c.finish - b.c.finish
           : b.n - a.n || (a.last?.[0] || 0) - (b.last?.[0] || 0) || a.c.grid - b.c.grid,
       );
@@ -222,8 +258,11 @@ class Replay {
       });
     };
     record(0);
+    let official = this.officialAt;
     for (let i = 0; i < crossings.length; ) {
       const at = crossings[i][0];
+      if (official < at) record(official);
+      if (official <= at) official = Infinity;
       while (i < crossings.length && crossings[i][0] === at) {
         const [, s, l] = crossings[i++];
         s.n++;
@@ -231,27 +270,23 @@ class Replay {
       }
       record(at);
     }
-    record(this.end);
+    if (official <= this.end) record(official);
     this.traces.set(cls, changes);
     return changes;
   }
   // Race control announces a procedure, not its individual recipients. Close
   // on the next phase as well, since some completion calls are missing.
   waveAt(at) {
-    const [start, flag] = this.flags[countAt(this.flags, at) - 1];
-    if (flag !== 'FCY') return null;
+    const current = this.flags[countAt(this.flags, at) - 1];
+    if (current?.[1] !== 'FCY') return null;
     let phase = null;
-    for (const [time, message] of this.rc) {
+    for (const [time, message, , procedure] of this.rc) {
       if (time > at) break;
-      if (time < start) continue;
-      const call = message.toUpperCase().replace(/[- ]/g, '');
-      if (call === 'COMMENCEPASSAROUND' || call === 'COMMENCEFINALWAVEBY') {
-        phase = { time, final: call === 'COMMENCEFINALWAVEBY' };
-      } else if (
-        /^(THE(PASSAROUND|FINALWAVEBY)ISCOMPLETE|PITSOPEN|PREPAREFOR|COMMENCE)/.test(call)
-      ) {
-        phase = null;
-      }
+      if (time < current[0]) continue;
+      const call = procedure === undefined ? replayControlPhase(message) : procedure;
+      if (call === 'pass-around' || call === 'final-wave-by')
+        phase = { time, final: call === 'final-wave-by' };
+      else if (call === 'end') phase = null;
     }
     return phase;
   }
@@ -270,14 +305,15 @@ class Replay {
     if (behind <= 0 || ahead <= 0 || behind + ahead > 5000) return null;
     const start = prevB[0],
       finish = b[0];
-    if (finish >= this.checkered || this.yellowTime(start, finish)) return null;
+    if (finish >= this.checkered || !this.greenBetween(start, finish) || this.flagAt(finish) !== 'GF')
+      return null;
     for (const [car, last, lap] of [
       [c, prevA, a],
       [rival, prevB, b],
     ]) {
       if (
-        last[6] ||
-        lap[6] ||
+        last[6] !== 0 ||
+        lap[6] !== 0 ||
         last[2] !== lap[2] ||
         car.pits.some(([enter, exit]) => enter <= finish && exit > start)
       )
@@ -318,7 +354,7 @@ class Replay {
     const wave = this.waveAt(at);
     // Staying out while the leaders stop can set up a final wave-by. A
     // simultaneous stop by the selected car is competing evidence.
-    if (wave && !own && !current[6] && (!pit || pit[1] <= wave.time)) {
+    if (wave && !own && current[6] === 0 && (!pit || pit[1] <= wave.time)) {
       return { ...event, kind: 'wave', wave, leaderPitted: !!pit };
     }
     if (pit) {
@@ -330,11 +366,11 @@ class Replay {
         entry: pit[0],
         inLane: pit[1] > at,
         inPitGap,
-        yellow: this.flags[countAt(this.flags, at) - 1][1] === 'FCY',
+        yellow: this.flagAt(at) === 'FCY',
       };
     }
     if (this.yellowTime(prior[0], at) || wave) return { ...event, reason: 'caution' };
-    if (own || current[6] || prior[6]) return event;
+    if (own || current[6] !== 0 || prior[6] !== 0) return event;
     const nextLeader = order(j + 1, end)[0];
     if (!nextLeader) return { ...event, reason: 'pending' };
     if (nextLeader !== leader) return event;
@@ -457,4 +493,4 @@ class Replay {
     };
   }
 }
-if (typeof module !== 'undefined') module.exports = { Replay, countAt, median };
+if (typeof module !== 'undefined') module.exports = { Replay, countAt, median, replayControlPhase };

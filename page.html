@@ -1,7 +1,8 @@
 <!doctype html>
 <html lang="en" data-start="START_MODE"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark"><meta name="theme-color" content="#0b0e13">
-<title>STINT · Daytona</title>
+<!--HEAD-->
+<title>STINT · PAGE_TITLE</title>
 <style>/*FONTS*/
 /*CSS*/</style></head>
 <body>
@@ -34,7 +35,12 @@
     <button id="catch" class="primary"><svg><use href="#history"/></svg>Catch up</button>
   </div>
 </header>
-<div id="loading">Opening Daytona timing archive…</div>
+<div id="loading" role="status">LOADING_MESSAGE</div>
+<noscript>
+  <style>#loading, header .right { display: none; }</style>
+  STINT needs JavaScript to simulate the race.
+  <a style="color:var(--accent)" href="https://github.com/Palmer-LOL/STINT#screenshots" rel="noreferrer">View screenshots on GitHub</a>
+</noscript>
 <div id="app" hidden>
 <div class="sessionPicker row" id="sessionPicker" hidden>
   <label class="eyebrow" for="sessionSelect">Session</label>

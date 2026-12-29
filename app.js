@@ -1118,20 +1118,28 @@ function pits() {
   );
 }
 
-function about() {
+function timingSource() {
+  if (isDemo) return `<h3>Daytona 24 · Fictional race</h3>
+  <p>Your browser simulates a 24-hour race with ${archive.cars.length} cars. All teams, drivers and timing are fictional. Some entries share placeholder names and car models.</p>
+  <p>Start with <b>Catch up</b> to see how #75 got back on the lead lap. Select an orange timestamp to revisit the action, or switch to <b>Replay</b> to explore all 24 hours.</p>
+  <p><a target="_blank" rel="noreferrer" href="https://github.com/Palmer-LOL/STINT">STINT on GitHub</a></p>`;
   const source = info.source.startsWith('https://imsa.results.alkamelcloud.com/') ? info.source : 'https://imsa.results.alkamelcloud.com/';
   const notes = race.practice
     ? 'WeatherTech test sessions use best laps. Positions are provisional until the official results arrive. Flag times come from the replay clock at one-second resolution. The timing cards identify a driver on each lap. They do not establish the exact time of a change.'
     : archive.rc.length ? 'Results, grid, timing cards, race control, pit stops and weather are included.'
     : 'The archive includes the flag report without individual race control messages. Not running is a final status. It does not establish the time of retirement. A pit entry can remain open without a recorded exit.';
-  dialog(
-    'About this replay',
-    `<h3>${esc(info.title)} · ${esc(info.date)}</h3>
+  return `<h3>${esc(info.title)} · ${esc(info.date)}</h3>
   <p>${esc(info.series)} · <a target="_blank" rel="noreferrer" href="${esc(source)}">IMSA / Al Kamel archive</a></p>
-  <p>${notes} The simulator works offline. The car illustrations are stylized.</p>
+  <p>${notes} The simulator works offline. The car illustrations are stylized.</p>`;
+}
+function about() {
+  dialog(
+    isDemo ? 'About the demo' : 'About this replay',
+    `${timingSource()}
   <h3>Broadcast mode</h3>
-  <p>The simulator delivers events on a delayed clock. Adjust Delay to match your video. Pause freezes the simulator. Seek back to review earlier laps, then choose Back to broadcast. Simulator settings let you change the source time or clear saved preferences. In sessions with confirmed handovers, driver alerts follow one driver across car selections.</p>
-  <p>Broadcast stores your place, selected car, speed, delay, driver selection and marked time locally when storage is available. You can turn saving off. Replay opens the unrestricted archive with its own temporary mark.</p>
+  <p>The simulator delivers events on a delayed clock. Adjust Delay to match your video. Pause freezes the simulator. Seek back to review earlier laps, then choose Back to broadcast. Simulator settings let you change the source time. In sessions with confirmed handovers, driver alerts follow one driver across car selections.</p>
+  <p>${isDemo ? 'Changes last until you reload the page. Choose Reset demo in Simulator settings to return to the starting view.' :
+    'Broadcast stores your place, selected car, speed, delay, driver selection and marked time locally when storage is available. You can turn saving off. Replay opens the unrestricted archive with its own temporary mark.'}</p>
   <h3>Watching the race</h3>
   <p>Choose a car in Standings. The search includes co-drivers. Select ${race.practice ? 'Best' : 'Gap'} to cycle between ${race.practice ? 'best lap' : 'leader gap'}, interval and last lap. Use space to play and the arrows to move one minute. Tap the clock for precise jumps. The slider covers the available race time.</p>
   <p>Open Catch up for a recap of the selected car. Custom accepts Daytona time (ET) and elapsed race time. Use 24-hour HH:MM or HH:MM:SS. The end follows the replay clock unless you edit it. Choose Apply to refresh. Click an orange timestamp in the story to jump there. Mark a time there, move forward and choose Mark to recap just that period. Playback pauses when the page is hidden.</p>
@@ -1287,19 +1295,23 @@ function failed(e) {
   $('loading').textContent = 'Unable to load session. ' + e.message;
   console.error(e);
 }
+async function readSnapshot(element) {
+  const bytes = Uint8Array.from(atob(element.textContent.trim()), (ch) => ch.charCodeAt(0));
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return new Response(stream).json();
+}
 async function boot() {
   const select = $('sessionSelect');
+  const demo = isDemo ? demoRace() : null;
   const snapshots = [...document.querySelectorAll('script.snapshot')];
-  const entries = snapshots.map((el) => JSON.parse(el.dataset.info));
+  const entries = demo ? [demo.info] : snapshots.map((el) => JSON.parse(el.dataset.info));
   const [requested, id] = location.hash.slice(1).split('/');
   entries.forEach((entry) => select.add(new Option(entry.date.slice(0, 4) + ' · ' + entry.title, entry.id)));
-  $('sessionPicker').hidden = snapshots.length === 1;
+  $('sessionPicker').hidden = entries.length === 1;
   async function loadSession(index, on) {
     if (archive) pause();
     select.disabled = true;
-    const bytes = Uint8Array.from(atob(snapshots[index].textContent.trim()), (ch) => ch.charCodeAt(0));
-    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-    setArchive(await new Response(stream).json(), entries[index]);
+    setArchive(demo ?? await readSnapshot(snapshots[index]), entries[index]);
     mode = 'pace';
     col = 0;
     timeBasis = 'local';
@@ -1308,13 +1320,14 @@ async function boot() {
     $('scope').value = 'focus';
     select.selectedIndex = index;
     const year = info.date.slice(0, 4);
-    document.title = 'STINT · ' + info.title + ' / ' + year;
+    document.title = 'STINT · ' + info.title + (isDemo ? '' : ' / ' + year);
     $('eventName').textContent = info.title;
-    $('season').textContent = year;
+    $('season').textContent = isDemo ? 'Fictional race' : year;
     const date = localDate(0).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
     const last = Math.floor((archive.localStart + archive.end) / DAY);
     const dates = date + (last ? '–' + localDate(last).getUTCDate() : '') + ', ' + year;
-    $('venue').textContent = 'Daytona International Speedway · ' + dates;
+    $('venue').textContent = isDemo ? `Fictional race · ${archive.cars.length} cars · 24 hours` : 'Daytona International Speedway · ' + dates;
+    if (isDemo) $('sources').textContent = 'About the demo';
     $('sessionDetail').textContent = date + ' · ' + (archive.practice ? 'Practice · Best lap' : 'Race') +
       ' · ' + archive.cars.length + ' entries';
     $('app').hidden = false;
@@ -1327,6 +1340,12 @@ async function boot() {
     .then(() => updateFragment(Boolean(broadcast))).catch(failed);
   await loadSession(Math.max(0, entries.findIndex((e) => e.id === id)),
     requested === 'broadcast' || (requested !== 'replay' && document.documentElement.dataset.start === 'broadcast'));
+  if (isDemo && requested === 'catch-up') {
+    catchUp();
+    $('dialog').addEventListener('close', () => {
+      try { history.replaceState(null, '', location.href.split('#')[0]); } catch { location.hash = ''; }
+    }, { once: true });
+  }
   document.fonts.ready.then(draw);
   requestAnimationFrame(tick);
 }

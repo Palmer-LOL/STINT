@@ -1,0 +1,79 @@
+"""Build and check the public demo without any race archives."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import os
+
+from playwright.sync_api import expect, sync_playwright
+
+from build import build
+
+
+def check(browser, url, width):
+    ctx = browser.new_context(viewport={"width": width, "height": 860}, offline=True)
+    page = ctx.new_page()
+    page.set_default_timeout(20000)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("request", lambda r: errors.append(r.url) if r.url.startswith("http") else None)
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    text, click = page.inner_text, page.click
+    page.goto(url + ("#catch-up" if width < 740 else ""))
+    page.wait_for_selector("#rank .entrant")
+    assert page.evaluate("document.body.scrollWidth <= innerWidth")
+    assert text("#season") == "Fictional race"
+    assert text("#time") == "11:24:00" and "+2.617" in text("#stats")
+    assert "Maya Hart" in text("#follow")
+    assert page.evaluate("!playing && archive.cars.length === 56 && num === '75'")
+    assert page.evaluate("archive.cars.reduce((n, c) => n + c.laps.length, 0)") == 42661
+    if width >= 740:
+        click("#catch")
+    assert page.is_visible("#recap")
+    assert page.locator('[data-range="10800000"]').get_attribute("aria-pressed") == "true"
+    assert all(s in text("#recap") for s in ("P2 → P2", "P14", "7m 11s", "1 On track", "4.292 s gained"))
+    assert page.locator("#dialog").evaluate("el => el.scrollWidth <= el.clientWidth")
+    click("#recoveries summary")
+    click("#recoveries li button[data-t]")
+    assert page.is_visible("#returnNow")
+    click("#returnNow")
+    assert text("#time") == "11:24:00"
+    click("#toggle")
+    expect(page.locator("#time")).not_to_have_text("11:24:00")
+    click("#toggle")
+    click('[data-car="16"]')
+    assert "Theo Grant" in text("#selected")
+    click("#replayMode")
+    click("#jump")
+    click('#body button:has-text("Final results")')
+    assert "Final results" in text("#status")
+    click("#broadcastMode")
+    click("#sources")
+    assert "fictional" in text("#body").lower() and "IMSA / Al Kamel" not in text("#body")
+    click("#close")
+    click("#setup")
+    assert page.locator("#remember").count() == 0
+    assert page.evaluate("localStorage.length === 0")
+    with page.expect_navigation():
+        click("#resetDemo")
+    page.wait_for_selector("#rank .entrant")
+    assert text("#time") == "11:24:00" and "Maya Hart" in text("#selected")
+    assert not page.is_visible("#dialog") and not errors, errors
+    ctx.close()
+    print("PASS fictional demo", width, flush=True)
+
+
+if __name__ == "__main__":
+    with TemporaryDirectory() as folder, sync_playwright() as p:
+        demo = Path(folder) / "index.html"
+        html = build(demo=True)
+        assert 'class="snapshot"' not in html and 'data-info=' not in html
+        try:
+            build(snapshots=[Path("private.json.gz")], demo=True)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("The public build accepted a private snapshot")
+        demo.write_text(html, encoding="utf8")
+        browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"))
+        for width in (1440, 390):
+            check(browser, demo.as_uri(), width)
+        browser.close()

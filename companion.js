@@ -1,6 +1,7 @@
 'use strict';
 // The simulator and unrestricted replay share the dashboard. Only one race
 // projection is bound to the renderer at a time.
+const isDemo = typeof demoRace === 'function';
 let sessionKey, currentSession, rehearsal, info, drillCar;
 function setArchive(data, metadata) {
   archive = data;
@@ -11,7 +12,7 @@ function setArchive(data, metadata) {
   fullReplay = simulator = eventLog = broadcast = null;
   replayMark = broadcastMark = mark = null;
   broadcastSpeed = replaySpeed = speed = 10;
-  remembering = canRemember = true;
+  remembering = canRemember = !isDemo;
   const source = Math.min(info.feedMs ?? 600000, Math.floor(data.end / 2));
   rehearsal = { source, delay: 30000 };
   t = Math.min(info.previewMs ?? source, data.end);
@@ -56,7 +57,7 @@ function saveSession(force = true) {
   }
 }
 function openSimulator() {
-  const saved = readSession();
+  const saved = isDemo ? null : readSession();
   eventLog = Array.from(daytonaEvents(archive));
   const start = (state) => new BroadcastSession(currentSession, eventLog, archive.end, state);
   try {
@@ -65,6 +66,11 @@ function openSimulator() {
     if (!saved || !(error instanceof RangeError)) throw error;
     simulator = start(rehearsal);
     return;
+  }
+  if (isDemo) {
+    // Start with the on-screen driver watch shown in the dashboard screenshot.
+    const entry = simulator.race.board(simulator.time).ids.get(info.focus);
+    simulator.follow(info.focus, entry.c.driverIds[entry.who]);
   }
   if (simulator.race.byNum.has(saved?.car)) {
     broadcastCar = saved.car;
@@ -121,7 +127,7 @@ function useMode(on, initial = false) {
   $('clock').title = on ? 'Jump within the broadcast' : 'Jump to a race time';
   $('query').value = '';
   $('searchBox').hidden = true;
-  summaryRange = 3600000;
+  summaryRange = isDemo ? 10800000 : 3600000;
   customStart = customEnd = null;
   clearOldView();
   options();
@@ -282,11 +288,15 @@ function simulatorDialog() {
       <p class="settingsNote">Interrupt #${esc(drillCar ?? '')}’s first handover in a separate simulation with your ${broadcast.delay / 1000}s delay. Your broadcast stays paused here.</p>
       <div class="choices"><button id="testDrop">Test feed drop</button></div>
     </div>
-    <div class="sessionPrefs">
+    ${isDemo ? `<div class="sessionPrefs">
+      <b>Fictional race</b>
+      <p class="settingsNote">This demo keeps changes in memory. Reset to return to #75 at ${clock(info.previewMs)} elapsed.</p>
+      <div class="choices"><button id="resetDemo">Reset demo</button></div>
+    </div>` : `<div class="sessionPrefs">
       <label><input id="remember" type="checkbox" ${remembering ? 'checked' : ''} ${canRemember ? '' : 'disabled'}>Remember this broadcast on this device</label>
       <p id="memoryStatus" class="settingsNote" role="status"></p>
       <button id="forget" class="text">Clear saved session</button>
-    </div>`);
+    </div>`}`);
   $('testDrop').onclick = recoveryDialog;
   const input = $('sourceTime');
   $('gridStart').onclick = () => { input.value = '00:00:00'; input.setCustomValidity(''); };
@@ -306,6 +316,10 @@ function simulatorDialog() {
     broadcast.position(at);
     bindBroadcast(true);
   };
+  if (isDemo) {
+    $('resetDemo').onclick = () => location.reload();
+    return;
+  }
   const note = () => {
     $('memoryStatus').textContent = !canRemember ? 'Storage is unavailable. Settings last until you close or reload this page.' :
       remembering ? 'Saves the car, playback position, delay, speed, driver alert and catch-up mark locally. Reload opens paused.' :

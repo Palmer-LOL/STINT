@@ -6,6 +6,10 @@ Your car was second in class when you went to bed. It’s still second when you 
 
 STINT turns lap times, pit stops and race control messages into a recap for the car and time window you choose. Select a timestamp to revisit a driver change or see where a gap started to close.
 
+**[Try the interactive demo](https://palmer-lol.github.io/STINT/)** · **[Open #75’s three-hour recap](https://palmer-lol.github.io/STINT/#catch-up)**
+
+The demo starts 11 hours and 24 minutes into the fictional race shown below. Press **Play** to follow Maya Hart in #75 or switch to **Replay** to explore all 24 hours. Your browser generates all 56 cars and their timing. Reload to start over.
+
 [Build the replay](#build-the-replay) · [Try the overnight recap](#try-the-overnight-recap) · [Daytona 2027](#goals-for-the-2027-rolex-24-at-daytona)
 
 ## Screenshots
@@ -24,7 +28,7 @@ In this fictional race, the **[Broadcast dashboard](docs/screenshots/dashboard.p
 
 ## What works today
 
-**STINT runs offline on historical timing.** One HTML file contains the viewer and the sessions you import. It works without an account or server and sends no analytics.
+**STINT also runs offline on historical timing.** One HTML file contains the viewer and the sessions you import. It works without an account or server and sends no analytics.
 
 - **[Broadcast](docs/broadcast.md)** simulates a timing feed. Set the delay to match your own video. The standings, flags, pit stops, alerts and recap only show what’s happened up to that point.
 - **[Replay](docs/replay.md)** opens the full session. Compare lap times and sectors, inspect stints or jump to a restart. This mode can reveal later events.
@@ -48,6 +52,15 @@ For timely alerts, we need to know who’s driving as the car leaves the pits. A
 If live access is unavailable, we’ll continue testing with archived races. [OpenWEC](#compare-openwec-with-official-timing) currently serves as a historical cross-check.
 
 ## Build the replay
+
+<details>
+<summary>Build the fictional demo without downloading race data</summary>
+
+Run `python3 build.py --demo` and open `dist/demo/index.html`. The [race generator](demo.js) recreates the same laps and pit stops on every visit. The demo keeps your changes in memory and starts fresh on reload.
+
+To refresh the public demo, replace only `index.html` on the [gh-pages branch](https://github.com/Palmer-LOL/STINT/tree/gh-pages) with that build. Leave `.nojekyll` in place. Keep imported races and the rest of `dist/` private.
+
+</details>
 
 Start with the **2026 Rolex 24**. You’ll need Python 3.10 or newer, [time zone data](docs/sessions.md#build-a-viewer-with-a-session-menu) for `America/New_York` and a browser with `DecompressionStream`.
 
@@ -115,7 +128,7 @@ node openwec_cli.js --snapshot dist/daytona-2025-race.json.gz --car 75 --downloa
 node openwec_cli.js --snapshot dist/daytona-2026-race.json.gz --car 75 --download
 ```
 
-Keep timing exports, snapshots, generated streams, caches and built viewers private.
+Keep timing exports, snapshots, generated streams, caches and viewers containing third-party timing private.
 
 ## Tests
 
@@ -126,6 +139,8 @@ node test_events.js
 node test_broadcast.js
 node test_openwec.js
 ```
+
+With Python Playwright and Chromium installed, run `python3 test_demo_ui.py` to check both demo links, playback, recap timestamps and reset at desktop and phone widths. This test builds its own demo without race files.
 
 <details>
 <summary>Run the Daytona regression and browser tests</summary>

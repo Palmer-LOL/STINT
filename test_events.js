@@ -203,3 +203,31 @@ testPacing().catch((err) => {
   console.error(err);
   process.exitCode = 1;
 });
+
+// Restore a withdrawal even when the last packet was a resend of the
+// older revision. An incomplete pit visit must survive serialization too.
+{
+  const before = start();
+  before.ingest(event(4, 'pit.in', visit, {}, 10));
+  before.ingest(event(5, 'driver.change', visit, driver, 20));
+  before.ingest(event(6, 'sector', split, { splitMs: 24 }, 24));
+  before.ingest(event(7, 'sector', split, null, 24, 25, 2));
+  assert.equal(before.ingest(event(8, 'sector', split, { splitMs: 24 }, 24, 26)), false);
+  const saved = JSON.parse(JSON.stringify(before.snapshot()));
+  assert.equal(saved.count, 6);
+  const restored = RaceFeed.restore(session, saved, 10);
+  assert.deepEqual(restored.replay, before.replay);
+  assert.equal(restored.rewindTo(25), false);
+  assert.equal(restored.ingest(event(9, 'sector', split, { splitMs: 24 }, 24, 27)), false);
+  assert.equal(restored.sector(car, 1, 1), null);
+  restored.ingest(event(10, 'pit.out', visit, {}, 20, 28));
+  assert.equal(restored.replay.byNum.get(car).handovers.length, 1);
+  assert.equal(restored.rewindTo(26), true);
+  assert.deepEqual(restored.snapshot(), saved);
+  assert.throws(() => RaceFeed.restore('wrong', saved), /snapshot/);
+  assert.throws(() => RaceFeed.restore(session, { ...saved, time: 24 }), /snapshot/);
+  assert.throws(() => RaceFeed.restore(session, { ...saved, last: saved.facts[0] }), /anchor/);
+  const repeated = [...saved.facts, saved.facts[0]];
+  assert.throws(() => RaceFeed.restore(session, { ...saved, count: repeated.length, facts: repeated }), /snapshot/);
+  console.log('OK · snapshot preserves withdrawal, unpaired change, last delivery and undo boundary');
+}

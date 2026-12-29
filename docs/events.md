@@ -90,10 +90,18 @@ Lap numbers start at 1. Lap times, best times and splits are positive integer mi
 - An on-track recovery needs both green crossings and supporting evidence. The engine can confirm a reversal before it can locate the sector. Missing pit-line evidence prevents confirmation. See the [recovery rules](replay.md#lap-recoveries).
 - A checkered flag marks cars finished as they cross. Only a complete classification covering all entries switches the board to official order, at its delivery time. Keep the final results out of entry records.
 
+## Timing snapshots
+
+`RaceFeed.snapshot()` returns a versioned object suitable for JSON serialization. It contains the session, clock, sequence, last delivery, fact count and one winning revision per logical key. Withdrawals prevent stale resends from reviving facts. Unpaired pit facts and incomplete laps remain available for later joins. The last delivery can itself be an ignored revision.
+
+`RaceFeed.restore(session, snapshot, undoSize)` checks the envelope and facts, reconstructs the indexes and builds each car once. Derived states such as an open pit exit are recomputed. The restored undo window starts at the snapshot time. Snapshots grow with race history and contain private timing data. Use a trusted local snapshot for this simulator.
+
+The [connection rehearsal](broadcast.md#how-recovery-works) adds a contiguous delivery offset and alert state outside the provider-independent event format.
+
 ## Daytona adapter and checks
 
 [daytona.js](../daytona.js) reads the local archive in memory and sorts the simulated deliveries. The archive lacks a live delivery log. The simulation makes each lap card and its available splits visible at lap completion, preserving the reconstructed earlier sector times. Other facts arrive at their recorded times. Only the starting driver is present on the grid. The adapter introduces other drivers at pit exit and publishes official results at the final crossing to match the offline replay. The later impound notice falls outside this simulation.
 
 `node test_events.js` covers the contract, revisions, delays, pit joins, inference and playback speed with synthetic data. `node test_daytona.js` serializes and delivers 152,599 events, comparing all 60 cars at each minute from the start and once more at the finish. It checks the full recovery histories and the 393 ms between #75’s lap 319 crossing and confirmation by #4.
 
-The [broadcast companion](broadcast.md) uses the same event generator inside the single-file viewer. It releases records on a delayed clock and keeps the unrestricted snapshot available in Replay mode. Live access and persistent timing checkpoints are separate work.
+The [broadcast companion](broadcast.md) uses the same event generator inside the single-file viewer. It releases records on a delayed clock and keeps the unrestricted snapshot available in Replay mode. The built-in connection rehearsal runs offline.

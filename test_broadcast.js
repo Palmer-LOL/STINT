@@ -132,3 +132,63 @@ assert.equal(second.source, 6500);
 second.setDelay(500);
 assert.equal(second.finished, true);
 console.log('OK · incoming alert and delay changes after the final delivery');
+
+// An independent delivery cursor catches gaps even if provider sequence
+// numbers skip. The snapshot contains a change still waiting for its exit.
+const sparse = records.map((e) => ({ ...e, seq: e.seq * 10 }));
+const open = new BroadcastSession(session, sparse, 6000, { source: 3100, delay: 500 });
+open.follow(car, 'a');
+assert.throws(() => open.disconnect(8), /boundary/);
+open.disconnect(9);
+open.advance(499);
+assert.equal(open.time, 3099);
+assert.equal(open.staleFor, 0);
+open.advance(1);
+assert.equal(open.offset, 9);
+assert.equal(selected(open).state, 'In pits');
+assert.equal(open.notice, null);
+const wire = open.checkpoint();
+open.advance(2300);
+assert.equal(open.time, 3100);
+assert.equal(open.staleFor, 2300);
+const response = {
+  session, source: 5900, through: 5400, to: sparse.length,
+  packets: sparse.slice(8).map((event, i) => ({ offset: 9 + i, event })),
+};
+const restore = (saved, batch) => BroadcastSession.recover(session, sparse, 6000, saved, batch);
+const damaged = structuredClone(response);
+damaged.packets[0].event.receivedAt++;
+assert.throws(() => restore(wire, damaged), /anchor/);
+assert.throws(() => restore(wire, { ...response, to: response.to - 1 }), /boundary/);
+assert.throws(() => restore(wire, { ...response, through: 5900 }), /boundary/);
+assert.throws(() => restore(wire, { ...response, packets: response.packets.slice(2) }), /Missing/);
+assert.equal(open.noticeCount, 0);
+assert.equal(open.offset, 9);
+const caught = restore(wire, response);
+assert.equal(caught.staleFor, 0);
+assert.equal(caught.delay, 500);
+assert.equal(caught.time, 5400);
+assert.equal(caught.race.rc[0][1], 'Correction');
+assert.equal(caught.recovery.duplicates, 2); // Anchor and one stale logical revision.
+assert.equal(caught.noticeCount, 2);
+assert.equal(caught.notice.visit, 'one');
+assert.equal(caught.notice.incoming, false);
+caught.dismiss();
+const retry = { ...response, packets: [response.packets.at(-1)] };
+const pending = restore(caught.checkpoint(), retry);
+assert.equal(pending.noticeCount, 1);
+assert.equal(pending.notice.visit, 'two');
+assert.equal(pending.notice.incoming, true);
+const reloaded = new BroadcastSession(session, sparse, 6000, pending.state());
+assert.deepEqual(reloaded.notice, pending.notice);
+pending.dismiss();
+const acknowledged = restore(pending.checkpoint(), retry);
+assert.equal(acknowledged.notice, null);
+acknowledged.seek(3100);
+assert.equal(selected(acknowledged).state, 'In pits');
+acknowledged.seek(2600); // Beyond snapshot history, use the local archive.
+assert.equal(selected(acknowledged).state, 'In pits');
+acknowledged.advance(2800);
+assert.equal(acknowledged.notice, null);
+assert.deepEqual(acknowledged.race, pending.race);
+console.log('OK · recovery with nonconsecutive sequences, queued alerts, correction, retry and rewind');

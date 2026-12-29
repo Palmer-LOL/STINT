@@ -72,6 +72,32 @@ def run(browser, path, width):
     assert page.locator("#watchDriver option").count() == 1
     click("#watchForm .primary")
     click('[data-car="4"]')
+    # Rehearse a real interruption in isolation, including a failed first retry.
+    saved = ev("localStorage.getItem(sessionKey)")
+    click("#setup")
+    click("#testDrop")
+    assert "60s stale" in text("#drillStatus")
+    assert "Maro Engel · In pits" in text("#drillStatus")
+    assert "01:13:29.782" in text("#drillStatus") and "8,542" in text("#drillStatus")
+    assert "Habul" not in text("#body")
+    click("#incomplete")
+    assert "Missing event" in text("#drillStatus")
+    assert "Habul" not in text("#body") and "60s stale" in text("#drillStatus")
+    assert ev("document.querySelector('#dialog').scrollWidth <= document.querySelector('#dialog').clientWidth")
+    click("#reconnect")
+    assert text("#drillAlert") == "Maro Engel handed #75 to Kenny Habul"
+    assert "01:14:29.782" in text("#drillStatus") and "8,679" in text("#drillStatus")
+    assert page.locator("#drillStatus strong").all_inner_texts() == ["137", "3", "1"]
+    assert ev("document.querySelector('#dialog').scrollWidth <= document.querySelector('#dialog').clientWidth")
+    click("#repeatDrop")
+    assert "Habul" not in text("#body")
+    click("#reconnect")
+    assert page.locator("#drillAlert").count() == 1
+    click("#returnSession")
+    page.wait_for_selector("#drillStatus", state="detached")
+    assert ev("localStorage.getItem(sessionKey)") == saved
+    assert ev("num === '4' && t === 4170000 && mark === t && broadcast.watch.car === '75'")
+    assert not page.is_visible("#driverNotice")
     # One millisecond before #75 changes drivers, although the simulator
     # has already passed pit exit. Reconnect to a different selected car.
     setup("01:13:59.782")
@@ -85,7 +111,14 @@ def run(browser, path, width):
     assert ev("t === 4409783 && num === '4'")
     assert "Maro Engel handed #75 to Kenny Habul" in text("#announcement")
     assert ev("document.body.scrollWidth <= innerWidth")
+    page.reload()
+    ready()
+    assert ev("broadcast.noticeCount === 1")
+    assert "Maro Engel handed #75 to Kenny Habul" in text("#announcement")
     click("#showCar")
+    click("#dismiss")
+    assert not page.is_visible("#driverNotice")
+    assert ev("JSON.parse(localStorage.getItem(sessionKey)).watch.pending.length === 0")
     assert "Kenny Habul" in text("#selected")
     assert "Kenny Habul" in text("#events")
     click("#catch")

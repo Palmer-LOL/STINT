@@ -3,7 +3,7 @@
 // projection is bound to the renderer at a time.
 const sessionKey = 'stint:broadcast:v1:' + daytonaSession;
 const rehearsal = { source: 4200000, delay: 30000 };
-let archive, fullReplay, simulator, broadcast = null;
+let archive, fullReplay, eventLog, simulator, broadcast = null;
 let remembering = true, canRemember = true, lastSaved = 0;
 let replayMark = null, broadcastMark = null, broadcastCar = '75';
 let replaySpeed = 10, broadcastSpeed = 10;
@@ -34,8 +34,8 @@ function saveSession(force = true) {
 }
 function openSimulator() {
   const saved = readSession();
-  const log = Array.from(daytonaEvents(archive));
-  const start = (state) => new BroadcastSession(daytonaSession, log, archive.end, state);
+  eventLog = Array.from(daytonaEvents(archive));
+  const start = (state) => new BroadcastSession(daytonaSession, eventLog, archive.end, state);
   try {
     simulator = start(saved ?? rehearsal);
   } catch (error) {
@@ -143,7 +143,9 @@ function renderBroadcast() {
   }
   const b = broadcast;
   $('delayValue').textContent = (b.delay / 1000) + 's';
-  $('feedStatus').textContent = b.buffering ? (playing ? 'Starts in ' : 'Paused · ') + short(b.buffering + 999) :
+  $('feedStatus').textContent = b.disconnected ?
+    (b.staleFor ? 'Feed lost · ' + Math.ceil(b.staleFor / 1000) + 's stale' : 'Feed lost · buffered') :
+    b.buffering ? (playing ? 'Starts in ' : 'Paused · ') + short(b.buffering + 999) :
     b.finished ? 'Simulation complete' : playing ? 'Simulation running' : 'Simulation paused';
   const name = watchedDriver();
   $('follow').setAttribute('aria-pressed', Boolean(b.watch));
@@ -155,7 +157,8 @@ function renderBroadcast() {
     const a = b.notice;
     const alert = a.incoming ? a.after + ' took over #' + a.car + ' from ' + a.before :
       a.before + ' handed #' + a.car + ' to ' + a.after;
-    const announcement = alert + ' · ' + day(a.at);
+    const announcement = alert + ' · ' + day(a.at) +
+      (b.noticeCount > 1 ? ' · ' + (b.noticeCount - 1) + ' more' : '');
     if ($('announcement').textContent !== announcement) {
       $('announcement').textContent = announcement;
       saveSession();
@@ -248,10 +251,16 @@ function simulatorDialog() {
       <div class="row"><button class="primary right" type="submit">Set feed time</button></div>
     </form>
     <div class="sessionPrefs">
+      <b>Connection recovery</b>
+      <p class="settingsNote">Interrupt #75’s first handover in a separate simulation with your ${broadcast.delay / 1000}s delay. Your broadcast stays paused here.</p>
+      <div class="choices"><button id="testDrop">Test feed drop</button></div>
+    </div>
+    <div class="sessionPrefs">
       <label><input id="remember" type="checkbox" ${remembering ? 'checked' : ''} ${canRemember ? '' : 'disabled'}>Remember this broadcast on this device</label>
       <p id="memoryStatus" class="settingsNote" role="status"></p>
       <button id="forget" class="text">Clear saved session</button>
     </div>`);
+  $('testDrop').onclick = recoveryDialog;
   const input = $('sourceTime');
   $('gridStart').onclick = () => { input.value = '00:00:00'; input.setCustomValidity(''); };
   $('practiceStart').onclick = () => { input.value = '01:10:00'; input.setCustomValidity(''); };
@@ -296,6 +305,59 @@ function simulatorDialog() {
   note();
 }
 
+function recoveryDialog() {
+  const drill = rehearseHandover(daytonaSession, eventLog, archive.end, broadcast.delay);
+  const b = drill.stalled;
+  const held = b.race.board(b.time).ids.get('75');
+  const stamp = (t) => clock(t) + '.' + String(t % 1000).padStart(3, '0');
+  const count = (n) => n.toLocaleString('en-US');
+  dialog('Feed drop · #75', `
+    <div id="drillStatus" class="syncForm" role="status" aria-atomic="true">
+      <p class="readout"><b>Feed lost</b><output>${b.staleFor / 1000}s stale</output></p>
+      <h3>#75 · ${esc(held.driver)} · ${esc(held.state)}</h3>
+      <p>The feed stopped mid-handover. ${b.delay ? 'The ' + b.delay / 1000 + 's buffer has run out. ' : ''}Timing is frozen at <b>${stamp(b.time)}</b> with ${count(b.offset)} confirmed events. No change has been announced.</p>
+      <p id="recoveryError" hidden></p>
+    </div>
+    <div class="choices" id="retries">
+      <button id="incomplete">Try incomplete feed</button>
+      <button id="reconnect" class="primary">Reconnect</button>
+    </div>`);
+  $('dialog').addEventListener('close', () => {
+    if ($('drillStatus')) $('body').replaceChildren();
+  }, { once: true });
+  function attempt(incomplete) {
+    let resumed;
+    try {
+      resumed = drill.reconnect(incomplete);
+    } catch (err) {
+      const error = $('recoveryError');
+      error.hidden = false;
+      error.textContent = err.code === 'DELIVERY_GAP' ?
+        'Missing event. The snapshot is unchanged. Reconnect to retry with the complete feed.' :
+        'Recovery failed validation. Showing the last confirmed timing.';
+      return;
+    }
+    const r = resumed.recovery, alert = resumed.notice;
+    $('drillStatus').innerHTML = `
+      <p class="readout"><b>Feed restored</b><output>${stamp(resumed.time)}</output></p>
+      <h3 id="drillAlert">${esc(alert.before)} handed #75 to ${esc(alert.after)}</h3>
+      <p>The handover was confirmed at ${stamp(alert.at)}. Timing resumed from the snapshot at event ${count(r.from)} with the same ${resumed.delay / 1000}s delay.</p>
+      <div class="boxes">
+        <div>New events<strong>${count(r.to - r.from)}</strong></div>
+        <div>Repeats ignored<strong>${r.duplicates}</strong></div>
+        <div>Alerts<strong>${resumed.noticeCount}</strong></div>
+      </div>
+      <p>All ${count(r.to)} events, car histories, race control messages and the alert match an uninterrupted run.</p>`;
+    $('retries').innerHTML = '<button id="repeatDrop">Run again</button><button id="returnSession" class="primary">Back to broadcast</button>';
+    $('repeatDrop').onclick = recoveryDialog;
+    $('returnSession').onclick = () => $('dialog').close();
+    $('returnSession').focus();
+  }
+  $('incomplete').onclick = () => attempt(true);
+  $('reconnect').onclick = () => attempt(false);
+  $('reconnect').focus();
+}
+
 function driverDialog() {
   const c = car();
   const w = broadcast.watch;
@@ -330,7 +392,7 @@ function connectCompanion() {
   $('setup').onclick = simulatorDialog;
   $('follow').onclick = driverDialog;
   $('returnNow').onclick = () => { pause(); seek(broadcast.limit); };
-  $('dismiss').onclick = () => { broadcast.dismiss(); renderBroadcast(); };
+  $('dismiss').onclick = () => { broadcast.dismiss(); renderBroadcast(); saveSession(); };
   $('showCar').onclick = () => choose(broadcast.notice.car, true);
   window.addEventListener('pagehide', () => saveSession());
 }

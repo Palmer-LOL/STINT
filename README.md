@@ -41,6 +41,8 @@ Run `python3 build.py --broadcast` to build **STINT-Broadcast-2026.html**. Both 
 
 Choose **Driver alerts → Follow driver**, then press play. At the default 10× speed you’ll see a handover in about 24 seconds. Adjust **Delay** to match a video. Standings, stints, weather, lap analysis, race control, alerts and catch-up share the same clock. The [broadcast guide](docs/broadcast.md) covers timing, navigation and local storage. This is an offline simulation.
 
+Choose **Simulator → Test feed drop** to rehearse a disconnect during a driver change. Try an incomplete response, then reconnect from a timing snapshot. The [recovery drill](docs/broadcast.md#rehearse-a-feed-drop) leaves your saved broadcast alone.
+
 ## Try the overnight recap
 
 1. Start with **#75** selected. Open **Catch up → Custom**.
@@ -71,9 +73,10 @@ The regression suite uses the local snapshot and Node.js 18 or newer. It checks 
 ```sh
 node test.js
 node test_daytona.js
+node test_recovery.js
 ```
 
-The second command compares the simulated feed with the replay for all 60 cars at one-minute intervals and at the finish. It verifies the overnight recap before the rest of the race has arrived and repeats the comparison after rewinds.
+The second command compares the simulated feed with the replay for all 60 cars at one-minute intervals and at the finish. It verifies the overnight recap before the rest of the race has arrived and repeats the comparison after rewinds. The third interrupts a handover, resumes in a new reader and checks the entire race against an uninterrupted run. It also repeats the drop at every driver change using individual pit records.
 
 Optional browser tests use Python Playwright and Chromium. Run them after building the HTML, preferably in a virtual environment.
 

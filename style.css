@@ -1968,3 +1968,21 @@ dialog::backdrop {
   #delayButton, #delayValue { font-size: 11px; }
   #follow { max-width: 122px; }
 }
+
+#body #drillStatus .readout {
+  margin-top: 0;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#body #recoveryError {
+  color: var(--y);
+}
+#drillStatus .boxes div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-size: 13px;
+}
+#retries {
+  justify-content: flex-end;
+}

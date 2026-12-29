@@ -99,6 +99,8 @@ function bucket(map, id, make) {
 class RaceFeed {
   #undo;
   #count = 0;
+  #floor = 0;
+  #last = null;
 
   constructor(session, undoSize = 0) {
     this.#undo = new Array(undoSize);
@@ -111,6 +113,59 @@ class RaceFeed {
       version: 1, localStart: 0, end: 0, officialAt: Infinity,
       cars: [], flags: [], weather: [], rc: [],
     });
+  }
+  // Store one winning revision per logical key, including withdrawals and
+  // unpaired facts. Never serialize the derived Replay or its Infinity markers.
+  snapshot() {
+    return {
+      version: 1, session: this.session, seq: this.seq, time: this.replay.end,
+      last: this.#last, count: this.latest.size, facts: [...this.latest.values()],
+    };
+  }
+  static restore(session, saved, undoSize = 0) {
+    if (saved?.version !== 1 || saved.session !== session ||
+        !Array.isArray(saved.facts) || saved.facts.length !== saved.count)
+      throw new TypeError('Invalid timing snapshot');
+    const feed = new RaceFeed(session, undoSize);
+    feed.seq = msField(saved.seq);
+    feed.#floor = feed.replay.end = msField(saved.time);
+    const sequences = new Set();
+    for (const raw of saved.facts) {
+      const e = readEvent(raw);
+      const id = JSON.stringify([e.type, e.key]);
+      if (e.session !== session || e.seq > feed.seq || e.receivedAt > feed.#floor ||
+          sequences.has(e.seq) || feed.latest.has(id))
+        throw new TypeError('Inconsistent timing snapshot');
+      sequences.add(e.seq);
+      feed.latest.set(id, e);
+      if (e.data === null) continue;
+      if (e.type === 'session') feed.replay.localStart = e.data.localStartMs;
+      else if (e.type === 'classification') feed.results = e;
+      else if (Object.hasOwn(feed.reports, e.type)) feed.reports[e.type].set(e.key.id, e);
+      else feed.indexCar(e);
+    }
+    // The last delivery can be a stale revision, absent from the winners.
+    if (feed.seq || saved.last !== null) {
+      const last = readEvent(saved.last);
+      const winner = feed.latest.get(JSON.stringify([last.type, last.key]));
+      if (!winner || last.session !== session || last.seq !== feed.seq ||
+          last.receivedAt > feed.#floor || last.rev > winner.rev ||
+          (last.rev === winner.rev && (last.at !== winner.at ||
+            JSON.stringify(last.data) !== JSON.stringify(winner.data))) ||
+          (sequences.has(last.seq) && JSON.stringify(winner) !== JSON.stringify(last)))
+        throw new TypeError('Invalid timing snapshot anchor');
+      feed.#last = last;
+    }
+    // Restore the indexes in bulk. Each car is projected once, independently
+    // of how many deliveries preceded the snapshot.
+    for (const type of Object.keys(feed.reports)) feed.refreshReports(type);
+    for (const [number, car] of feed.entries) {
+      if (!car.entry) continue;
+      feed.register(number, car.entry.data);
+      feed.rebuild(number, car);
+    }
+    feed.refreshEntries();
+    return feed;
   }
   advanceTo(t) {
     if (msField(t) < this.replay.end) throw new RangeError('Cannot rewind a feed');
@@ -133,10 +188,11 @@ class RaceFeed {
     const changed = !old || e.rev > old.rev;
     if (this.#undo.length) {
       this.#undo[this.#count++ % this.#undo.length] = {
-        id, old, e, changed, priorSeq: this.seq, priorTime,
+        id, old, e, changed, priorSeq: this.seq, priorLast: this.#last, priorTime,
       };
     }
     this.seq = e.seq;
+    this.#last = e;
     if (!changed) return false;
     this.latest.set(id, e); // Retain withdrawals to suppress stale resends.
     this.apply(e, old);
@@ -145,7 +201,7 @@ class RaceFeed {
   // Reverse whole deliveries, including corrections and withdrawals. If the
   // boundary is outside the retained window leave the view untouched.
   rewindTo(time) {
-    if (msField(time) > this.replay.end || !this.#undo.length) return false;
+    if (msField(time) > this.replay.end || time < this.#floor || !this.#undo.length) return false;
     const changes = [];
     for (let n = this.#count; n > 0; n--) {
       if (changes.length === this.#undo.length) return false;
@@ -155,9 +211,10 @@ class RaceFeed {
       changes.push(item);
       if (item.priorTime <= time) break;
     }
-    for (const { e, id, old, changed, priorSeq } of changes) {
+    for (const { e, id, old, changed, priorSeq, priorLast } of changes) {
       this.#undo[--this.#count % this.#undo.length] = undefined;
       this.seq = priorSeq;
+      this.#last = priorLast;
       if (!changed) continue;
       if (old) this.latest.set(id, old);
       else this.latest.delete(id);
@@ -177,41 +234,45 @@ class RaceFeed {
     } else if (Object.hasOwn(this.reports, type)) {
       this.report(e, old);
     } else {
-      const car = bucket(this.entries, key.car, () => ({ laps: new Map(), visits: new Map() }));
-      const fact = data && e;
+      const car = this.indexCar(e);
+      const c = race.byNum.get(key.car);
       if (type === 'entry') {
-        car.entry = fact;
-        if (data) {
-          const c = { n: key.car, cls: data.class, grid: data.grid, team: data.team,
-            model: data.model, laps: [] };
-          race.byNum.set(c.n, c);
-        } else race.byNum.delete(key.car);
-        race.cars = [...race.byNum.values()].sort((a, b) => a.grid - b.grid);
+        if (data) this.register(key.car, data);
+        else race.byNum.delete(key.car);
         this.rebuild(key.car, car);
-        race.refreshGrid();
-        this.rank();
-      } else if (type === 'lap' || type === 'sector') {
-        const row = bucket(car.laps, key.lap, () => ({ splits: [null, null, null] }));
-        const c = race.byNum.get(key.car);
-        if (type === 'sector') {
-          const value = data?.splitMs ?? null;
-          row.splits[key.sector - 1] = value;
-          const lap = c?.laps[key.lap - 1];
-          if (lap) lap[2 + key.sector] = value;
-        } else {
-          row.crossing = fact;
-          if (c) {
-            // Only a correction can require replacing an already scored suffix.
-            if (key.lap <= c.laps.length) c.laps.length = key.lap - 1;
-            this.appendLaps(c, car);
-          }
-        }
-      } else {
-        if (type === 'retirement') car.retirement = fact;
-        else bucket(car.visits, key.visit, () => ({}))[type] = fact;
-        this.rebuild(key.car, car);
-      }
+        this.refreshEntries();
+      } else if (type === 'sector') {
+        const lap = c?.laps[key.lap - 1];
+        if (lap) lap[2 + key.sector] = data?.splitMs ?? null;
+      } else if (type === 'lap') {
+        if (!c) return;
+        // Only a correction can require replacing an already scored suffix.
+        if (key.lap <= c.laps.length) c.laps.length = key.lap - 1;
+        this.appendLaps(c, car);
+      } else this.rebuild(key.car, car);
     }
+  }
+  indexCar(e) {
+    const { type, key, data } = e;
+    const car = bucket(this.entries, key.car, () => ({ laps: new Map(), visits: new Map() }));
+    const fact = data && e;
+    if (type === 'entry' || type === 'retirement') car[type] = fact;
+    else if (type === 'sector' || type === 'lap') {
+      const row = bucket(car.laps, key.lap, () => ({ splits: [null, null, null] }));
+      if (type === 'sector') row.splits[key.sector - 1] = data?.splitMs ?? null;
+      else row.crossing = fact;
+    } else bucket(car.visits, key.visit, () => ({}))[type] = fact;
+    return car;
+  }
+  register(n, data) {
+    this.replay.byNum.set(n, { n, cls: data.class, grid: data.grid, team: data.team,
+      model: data.model, laps: [] });
+  }
+  refreshEntries() {
+    const race = this.replay;
+    race.cars = [...race.byNum.values()].sort((a, b) => a.grid - b.grid);
+    race.refreshGrid();
+    this.rank();
   }
   // A real-time sector can be visible while the lap is still in progress.
   sector(car, lap, sector) {
@@ -298,12 +359,16 @@ class RaceFeed {
       race.weather.push([e.at, e.data.airF, e.data.trackF]);
       return;
     }
-    const rows = [...index.values()].sort(chronological);
-    if (e.type === 'flag') {
+    this.refreshReports(e.type);
+  }
+  refreshReports(type) {
+    const race = this.replay;
+    const rows = [...this.reports[type].values()].sort(chronological);
+    if (type === 'flag') {
       race.flags = rows.map(({ at, data }) => [at, flagCodes[data.state]]);
       race.refreshFlags();
       for (const c of race.cars) race.refreshCar(c);
-    } else if (e.type === 'control') {
+    } else if (type === 'control') {
       race.rc = rows.map(({ at, data }) => [at, data.text, data.cars, data.phase]);
       for (const c of race.cars) c.journal = race.rc.filter((x) => x[2].includes(c.n));
     } else {

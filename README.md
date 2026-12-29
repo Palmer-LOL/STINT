@@ -8,6 +8,20 @@ STINT turns lap times, pit stops and race control messages into a recap for the 
 
 [Build the replay](#build-the-replay) · [Try the overnight recap](#try-the-overnight-recap) · [Daytona 2027](#goals-for-the-2027-rolex-24-at-daytona)
 
+## Screenshots
+
+In this fictional race, the **[Broadcast dashboard](docs/screenshots/dashboard.png?raw=1)** shows #75 just 2.617 seconds behind the GTD Pro leader.
+
+[![STINT dashboard with #75 highlighted in the standings, a lap time comparison, driver stints and the race log](docs/screenshots/dashboard.png)](docs/screenshots/dashboard.png?raw=1)
+
+**[Catch up](docs/screenshots/catch-up.png?raw=1)** looks back three hours. #75 fell from second to 14th, passed the class leader to get its lap back and climbed back to second.
+
+<p align="center">
+  <a href="docs/screenshots/catch-up.png?raw=1">
+    <img src="docs/screenshots/catch-up.png" width="660" alt="Three-hour recap for #75 with a class position chart, seven minutes off the lead lap and a gain of 4.292 seconds over the last ten green laps">
+  </a>
+</p>
+
 ## What works today
 
 **STINT runs offline on historical timing.** One HTML file contains the viewer and the sessions you import. It works without an account or server and sends no analytics.

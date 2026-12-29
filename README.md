@@ -58,7 +58,7 @@ If live access is unavailable, we’ll continue testing with archived races. [Op
 
 Run `python3 build.py --demo` and open `dist/demo/index.html`. The [race generator](demo.js) recreates the same laps and pit stops on every visit. The demo keeps your changes in memory and starts fresh on reload.
 
-To refresh the public demo, replace only `index.html` on the [gh-pages branch](https://github.com/Palmer-LOL/STINT/tree/gh-pages) with that build. Leave `.nojekyll` in place. Keep imported races and the rest of `dist/` private.
+Every push to `main` runs [Deploy STINT demo](https://github.com/Palmer-LOL/STINT/actions/workflows/deploy-demo.yml). It builds the fictional race and tests the dashboard and catch-up view at desktop and phone widths. Only the tested `index.html` goes to GitHub Pages. If the build or tests fail, the previous demo stays online. To redeploy without a code change, choose **Run workflow** on `main`.
 
 </details>
 
@@ -140,7 +140,7 @@ node test_broadcast.js
 node test_openwec.js
 ```
 
-With Python Playwright and Chromium installed, run `python3 test_demo_ui.py` to check both demo links, playback, recap timestamps and reset at desktop and phone widths. This test builds its own demo without race files.
+With Python Playwright and Chromium installed, run `python3 test_demo_ui.py` to check both demo links, playback, recap timestamps and reset at desktop and phone widths. By default the test builds a temporary demo without race files. To check the exact page that will ship, run `python3 test_demo_ui.py dist/demo/index.html` after building the demo.
 
 <details>
 <summary>Run the Daytona regression and browser tests</summary>

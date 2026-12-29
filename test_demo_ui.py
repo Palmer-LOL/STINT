@@ -1,4 +1,5 @@
-"""Build and check the public demo without any race archives."""
+"""Check a supplied demo build or generate a temporary one without race archives."""
+from argparse import ArgumentParser
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import os
@@ -62,8 +63,10 @@ def check(browser, url, width):
 
 
 if __name__ == "__main__":
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("page", nargs="?", type=Path, help="Existing demo HTML to verify before deployment")
+    args = parser.parse_args()
     with TemporaryDirectory() as folder, sync_playwright() as p:
-        demo = Path(folder) / "index.html"
         html = build(demo=True)
         assert 'class="snapshot"' not in html and 'data-info=' not in html
         try:
@@ -72,7 +75,13 @@ if __name__ == "__main__":
             pass
         else:
             raise AssertionError("The public build accepted a private snapshot")
-        demo.write_text(html, encoding="utf8")
+        if args.page is None:
+            demo = Path(folder) / "index.html"
+            demo.write_text(html, encoding="utf8")
+        else:
+            demo = args.page.resolve(strict=True)
+            if demo.read_text(encoding="utf8") != html:
+                raise ValueError("The supplied page does not match the fictional demo build")
         browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"))
         for width in (1440, 390):
             check(browser, demo.as_uri(), width)

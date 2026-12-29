@@ -1,73 +1,111 @@
 # STINT
 
-**An offline endurance racing replay that tells you what happened while you were away.**
+**STINT is a second screen for endurance racing.** Follow a car or driver and catch up on what you missed without getting ahead of your broadcast.
 
-You left the #75 Mercedes in P2 and came back to find it in P2. In between, it dropped to P13, led GTD Pro and got back onto the lead lap five times. STINT reconstructs that story from the timing records and lets you jump to the crossings behind it.
+Your car was second in class when you went to bed. It’s still second when you wake up. Did it stay there all night, or did it lose a lap and fight its way back?
 
-STINT covers the **2025 and 2026 Rolex 24 at Daytona**, the seven WeatherTech tests at the 2025 Roar and both VP Racing SportsCar Challenge races from that weekend. The example above is from 2026. Everything runs in a single offline HTML file with no account, analytics, external fonts or server.
+STINT turns lap times, pit stops and race control messages into a recap for the car and time window you choose. Select a timestamp to revisit a driver change or see where a gap started to close.
+
+[Build the replay](#build-the-replay) · [Try the overnight recap](#try-the-overnight-recap) · [Daytona 2027](#goals-for-the-2027-rolex-24-at-daytona)
+
+## What works today
+
+**STINT runs offline on historical timing.** One HTML file contains the viewer and the sessions you import. It works without an account or server and sends no analytics.
+
+- **[Broadcast](docs/broadcast.md)** simulates a timing feed. Set the delay to match your own video. The standings, flags, pit stops, alerts and recap only show what’s happened up to that point.
+- **[Replay](docs/replay.md)** opens the full session. Compare lap times and sectors, inspect stints or jump to a restart. This mode can reveal later events.
+- **Catch up** covers a custom interval or the time since you chose **Mark this time**. Broadcast can save your mark, car, driver, delay and playback position locally for each session. Saving is optional.
+- **Driver alerts** appear on screen when your driver takes over or hands off the car, even while you’re watching another entry. STINT waits for a confirmed change at pit exit.
+
+The [catalogue](docs/sessions.md) covers **11 Daytona sessions**. The 2025 and 2026 Rolex 24 replays include the full field, driver alerts and simulated outages. The 2025 Roar adds seven WeatherTech tests scored by best lap and two VP Racing SportsCar Challenge races.
+
+## Goals for the 2027 Rolex 24 at Daytona
+
+We’re aiming to run STINT alongside the live race. You should be able to mark your place on Saturday night, come back on Sunday and catch up without seeing anything beyond your broadcast. **Live timing access is still pending.** Public display would need separate approval.
+
+For timely alerts, we need to know who’s driving as the car leaves the pits. Across 631 changes in the 2026 race, the median wait from pit exit to the new driver’s first completed lap was **107 seconds**. Even with a 30-second broadcast delay, an alert based on that lap would typically arrive more than a minute late.
+
+| Milestone | Goal |
+| --- | --- |
+| [Roar Before the Rolex 24](https://www.imsa.com/competitors/2027-imsa-weathertech-sportscar-championship-event-information/) · January 22–24 | Check an authorized feed against official timing for car numbers, flags, stops and driver changes. Measure delivery delays. |
+| Before race day | Repeat the [simulated outage](docs/broadcast.md#rehearse-a-feed-drop) on the live connection. Recover a missed handover and alert the viewer exactly once. |
+| [Rolex 24 at Daytona](https://www.daytonainternationalspeedway.com/weekend-schedule/) · January 30–31 | Keep the standings, driver alerts and catch-up reports in sync with the broadcast for the full 24 hours. |
+
+If live access is unavailable, we’ll continue testing with archived races. [OpenWEC](#compare-openwec-with-official-timing) currently serves as a historical cross-check.
 
 ## Build the replay
 
-Use Python 3.10 or newer and a recent browser with `DecompressionStream`. Importing the 2025 race flag reports requires Poppler’s `pdftotext`. The [import guide](docs/sessions.md) lists the sources, session IDs, dependencies and timing assumptions.
+Start with the **2026 Rolex 24**. You’ll need Python 3.10 or newer, [time zone data](docs/sessions.md#build-a-viewer-with-a-session-menu) for `America/New_York` and a browser with `DecompressionStream`.
 
-**Race data is supplied separately.** For a session menu with all eleven sessions, the following commands fetch the historical files from IMSA / Al Kamel, verify their checksums and build **STINT-Daytona.html**. Use only records you have permission to access. Once the files are local, replace `--download` with `--verify` to repeat the import offline.
+**Race data is separate from the code.** From the repository root, fetch the [six IMSA / Al Kamel files](sources.json), verify their checksums and build the viewer. Use only records you have permission to access.
+
+```sh
+python3 import_daytona.py raw/daytona-2026-race --download
+python3 build.py --broadcast
+```
+
+Open **STINT-Broadcast-2026.html** in your browser. To start in Replay mode instead, run `python3 build.py` and open **Daytona-2026.html**.
+
+To repeat the import offline, replace `--download` with `--verify`. If you already have `replay.json.gz` beside `build.py`, skip the import.
+
+### Follow a delayed broadcast
+
+1. On first launch, **Broadcast** starts paused on **#75** at **01:09:30** elapsed, 30 seconds behind the simulator.
+2. Open **Driver alerts**, select **Maro Engel** and choose **Follow driver**. Press play at **10×**. The handover alert appears about 24 seconds later.
+3. To watch alongside a recording, switch to **1×** and adjust **Delay**. If STINT shows a stop five seconds before the video does, add five seconds.
+
+Try **Simulator → Test feed drop** to rehearse a disconnect during a handover without changing your saved broadcast.
+
+### Try the overnight recap
+
+1. In the 2026 race, select **#75**, switch to **Replay** and choose **Jump to → Last hour**.
+2. Open **Catch up → Custom**. In **Daytona (ET)**, set **Last watched** to Saturday **14:10** and **Through** to Sunday **08:10**. Choose **Apply**.
+3. Expand **Timing evidence** and select a timestamp to revisit a lap recovery.
+
+<details>
+<summary>What happened to #75? (2026 race spoilers)</summary>
+
+The Mercedes started and ended those 18 hours second in GTD Pro. In between, it fell to 13th, led the class and returned to the lead lap five times. Three recoveries came during pit cycles, one was a likely wave-around and one happened on track.
+
+On lap 319, #75 crossed the line ahead of the #4 Corvette. STINT labels the recovery **Unclear** until the Corvette crosses 393 milliseconds later. Only then can it confirm the cars reversed order under green. The splits put the pass in sector two.
+
+The [replay guide](docs/replay.md#lap-recoveries) explains how STINT weighs the evidence and why a wave-around can remain an inference.
+
+</details>
+
+### Build all 11 sessions
+
+Install Poppler’s `pdftotext` for the 2025 flag reports. In a shell that expands wildcards, run the following commands.
 
 ```sh
 python3 import_daytona.py --all raw --download -o dist
 python3 build.py --broadcast STINT-Daytona.html --snapshots dist/*.json.gz
 ```
 
-Open the file and use **Session** to select a race or test. Race positions follow completed laps. Practice uses fastest laps. Each broadcast has its own saved position, delay and driver watch.
-
-To build only the original 2026 replay, place the six local files in [sources.json](sources.json) directly in `raw/` and run the commands below. With the full set above, use `raw/daytona-2026-race` as the input folder instead. Skip the first command if you already have the 2026 `replay.json.gz` beside `build.py`.
-
-```sh
-python3 import_daytona.py raw --verify
-python3 build.py
-```
-
-Open **Daytona-2026.html** for the examples below, or select **2026 · Rolex 24 at Daytona** in the combined viewer.
-
-## Follow a delayed broadcast
-
-Run `python3 build.py --broadcast` to build **STINT-Broadcast-2026.html**. Both builds include the original Replay and the delayed Broadcast mode. The broadcast build opens paused on #75 at 01:09:30, 30 seconds behind the simulated feed.
-
-Choose **Driver alerts → Follow driver**, then press play. At the default 10× speed you’ll see a handover in about 24 seconds. Adjust **Delay** to match a video. Standings, stints, weather, lap analysis, race control, alerts and catch-up share the same clock. The [broadcast guide](docs/broadcast.md) covers timing, navigation and local storage. This is an offline simulation.
-
-Choose **Simulator → Test feed drop** to rehearse a disconnect during a driver change. Try an incomplete response, then reconnect from a timing snapshot. The [recovery drill](docs/broadcast.md#rehearse-a-feed-drop) leaves your saved broadcast alone.
-
-## Try the overnight recap
-
-In the 2026 session, switch to **Replay** and jump to the final hour.
-
-1. Start with **#75** selected. Open **Catch up → Custom**.
-2. Choose Saturday **14:10** through Sunday **08:10** in Daytona time and select **Apply**.
-3. Expand **Timing evidence** to see three pit cycles, one likely wave-around and one on-track recovery. Select a timestamp to replay that moment.
-
-The engine counts gains against the class leader, including partial recoveries by cars several laps down. A wave-around is an inference from race control calls and pit activity. An on-track recovery requires the cars to reverse order under green with no pit visit. When the evidence is incomplete or mixed, the recap says **Unclear**.
-
-The [replay guide](docs/replay.md) covers the controls, the timing model, the recovery rules and the source layout.
+Open **STINT-Daytona.html** and choose **Session** to switch events. The [session guide](docs/sessions.md#how-the-sources-differ) explains which timing records are available for each.
 
 ## Timing events and offline simulation
 
-The [event model](docs/events.md) defines how a timing adapter delivers laps, sectors, pit visits, driver changes, flags and corrections. The engine can consume these records one at a time. Broadcast runs the adapter inside the browser. Replay reads the full snapshot directly.
+Replay reads a complete snapshot. Broadcast sends the same engine one event at a time. Each adapter translates its source into a [common event format](docs/events.md) that records when something happened and when STINT learned about it. The simulator estimates delivery times because the archive has no live delivery log.
 
-Use `node simulate.js --snapshot dist/daytona-2025-race.json.gz` for 2025. With the original local snapshot in place, `node simulate.js --speed 60` writes newline-delimited JSON to standard output at one race minute per second. Omit the speed for an unpaced stream. Keep generated timing files private.
+With Node.js 18 or newer, run `node simulate.js --speed 60` to stream the 2026 snapshot as newline-delimited JSON at one race minute per second. Omit `--speed 60` for an unpaced stream. Use `--snapshot dist/daytona-2025-race.json.gz` to select the 2025 race after building all sessions.
 
-## Compare OpenWEC with official timing
+### Compare OpenWEC with official timing
 
-The [OpenWEC adapter](docs/openwec.md) checks historical classifications against the full Daytona field and can stream a single car’s laps when available. After building the snapshots, run the commands below. Omit `--download` to repeat a comparison from the private cache.
+The [OpenWEC adapter](docs/openwec.md) matched the finishing order of all 121 entries across the two Rolex 24 races. The December 2026 check found no Daytona laps or stints for #75. The adapter can stream a car’s laps where available, but inferred stints never trigger alerts.
+
+After building all sessions, run the comparison below. Omit `--download` to use the local cache.
 
 ```sh
 node openwec_cli.js --snapshot dist/daytona-2025-race.json.gz --car 75 --download
 node openwec_cli.js --snapshot dist/daytona-2026-race.json.gz --car 75 --download
 ```
 
-The comparison reports missing laps separately from mismatches. STINT never uses inferred stints to trigger handover alerts.
+Keep timing exports, snapshots, generated streams, caches and built viewers private.
 
 ## Tests
 
-Run the synthetic event tests with Node.js 18 or newer. They need no race data.
+The synthetic checks need Node.js 18 or newer and run without race data.
 
 ```sh
 node test_events.js
@@ -75,9 +113,10 @@ node test_broadcast.js
 node test_openwec.js
 ```
 
-Run the [multi-session checks](docs/sessions.md#verify-the-imports) to validate the complete catalogue against the source records, simulator and browser.
+<details>
+<summary>Run the Daytona regression and browser tests</summary>
 
-The original 2026 regression suite uses `replay.json.gz` and Node.js 18 or newer. It checks 36,756 lap crossings, 1,525 pit visits and 312 lap gains, including the exact point when the replay has enough evidence to confirm a pass.
+With the 2026 `replay.json.gz` in the repository root, compare the simulator with Replay and check reconnection across all 631 driver changes.
 
 ```sh
 node test.js
@@ -85,19 +124,20 @@ node test_daytona.js
 node test_recovery.js
 ```
 
-The second command compares the simulated feed with the replay for all 60 cars at one-minute intervals and at the finish. It verifies the overnight recap before the rest of the race has arrived and repeats the comparison after rewinds. The third interrupts a handover, resumes in a new reader and checks the entire race against an uninterrupted run. It also repeats the drop at every driver change using individual pit records.
-
-Optional browser tests use Python Playwright and Chromium. Run them after building the HTML, preferably in a virtual environment.
+The optional desktop and phone tests run with networking disabled. Install Playwright in a virtual environment. If you already have Chromium, set `CHROMIUM` to its executable path and skip the browser installation.
 
 ```sh
 python3 -m pip install playwright
 python3 -m playwright install chromium
-python3 test_ui.py
+python3 build.py
 python3 build.py --broadcast
+python3 test_ui.py
 python3 test_broadcast_ui.py
 ```
 
-Set `CHROMIUM` to an existing Chromium executable to use it instead. The tests exercise desktop and phone layouts with networking disabled.
+For all 11 sessions, run the [import, simulator and browser checks](docs/sessions.md#verify-the-imports).
+
+</details>
 
 ## License
 

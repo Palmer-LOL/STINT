@@ -45,8 +45,8 @@ function backfill(session, log, end, view, drop) {
 }
 
 // Run in isolation so the viewer's clock, watch, mark and storage stay intact.
-function rehearseHandover(session, log, end, delay) {
-  const cut = handoverCut(log, '75');
+function rehearseHandover(session, log, end, delay, car) {
+  const cut = handoverCut(log, car);
   const state = { source: cut.at - 1, delay };
   const stalled = new RecoverySession(session, log, end, state);
   const id = stalled.race.byNum.get(cut.car).driverIds[0];

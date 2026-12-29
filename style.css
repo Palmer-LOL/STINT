@@ -1986,3 +1986,27 @@ dialog::backdrop {
 #retries {
   justify-content: flex-end;
 }
+
+.sessionPicker {
+  margin: 0 0 14px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+#sessionSelect {
+  background-color: var(--tone);
+  border: 1px solid #414956;
+  font-weight: 700;
+  min-height: 36px;
+  border-radius: 6px;
+  padding: 5px 10px;
+  max-width: 100%;
+}
+#sessionDetail {
+  font-size: 13px;
+  color: var(--sub);
+}
+@media (max-width:740px) {
+  .sessionPicker { gap: 6px 10px; padding: 0 4px; }
+  #sessionSelect { flex: 1; min-width: 0; font-size: 13px; }
+  #sessionDetail { flex: 1 0 100%; font-size: 12px; }
+}

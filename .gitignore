@@ -2,7 +2,7 @@
 /raw/
 /data/
 /exports/
-/replay.json.gz
+*.json.gz
 *.ndjson
 *.jsonl
 *.ndjson.gz
@@ -13,7 +13,11 @@
 /dist/
 *.csv
 *.CSV
-/stops.json
+stops.json
+results.json
+flags.pdf
+/inputs/
+/STINT-Daytona*.html
 /*Pit*Stops*.JSON
 *.zip
 

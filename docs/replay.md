@@ -2,6 +2,8 @@
 
 [STINT](../README.md) runs from a single local HTML file. The steps below use unrestricted Replay mode for the 2026 Rolex 24 at Daytona. See the [broadcast guide](broadcast.md) for the delayed simulator.
 
+The [session guide](sessions.md) covers switching events, practice timing, official adjustments and incomplete pit or retirement records.
+
 ## A quick drive through the data
 
 1. The initial view is paused at 23:52:00 elapsed. The GTD Pro #75 Mercedes-AMG of 75 Express and #1 BMW of Paul Miller Racing have both finished lap 656. Choose **Catch up**. Over the last ten consecutive green laps, the Mercedes has cut the gap from 4.466 to 2.619 seconds.
@@ -34,7 +36,7 @@ The comparison uses the cars’ physical order. If the selected car completes la
 
 The reference replay contains 312 lap gains across the four classes, including 169 returns to the lead lap. The regression tests check all gains, the five #75 cases, partial recoveries, ambiguous cautions and the exact confirmation boundaries.
 
-## Timing assumptions
+## Timing assumptions for the 2026 Rolex 24
 
 - Time is integer milliseconds from the actual start at 13:40:27.399 EST on January 24. Pit timestamps roll over midnight. Weather uses the last reported sample. The post-race impound notice falls after the last crossing.
 - Replay order uses the starting grid until the first laps, then completed lap count and earliest crossing time. The final screen applies the official classification. Intermediate order is a reconstruction without GPS, live penalty adjudication or running microsectors. A timing change does not necessarily imply an on-track pass.
@@ -47,11 +49,11 @@ The reference replay contains 312 lap gains across the four classes, including 1
 
 | File | Role |
 | --- | --- |
-| [import_daytona.py](../import_daytona.py) | Validates the six exports and writes a normalized snapshot. Car numbers stay strings to keep 04 distinct from 4, and 023 distinct from 23. |
+| [import_daytona.py](../import_daytona.py) | Validates one or more sessions and writes a snapshot per session. Car numbers stay strings to keep 04 distinct from 4, and 023 distinct from 23. |
 | [engine.js](../engine.js) | Reconstructs the running order, gaps, stints, race control events and lap recoveries at a chosen time. |
 | [app.js](../app.js) | Handles playback, charts, controls and the catch-up narrative. |
 | [car.js](../car.js) | Draws the two generic vehicle silhouettes and the selected car number. |
 | [page.html](../page.html) and [style.css](../style.css) | Define the interface and styles. |
-| [build.py](../build.py) | Embeds the snapshot, scripts, styles, fonts and font notices in one HTML file. |
+| [build.py](../build.py) | Embeds the selected snapshots, scripts, styles, fonts and font notices in one HTML file. |
 
 Replay holds the full session in memory. Broadcast uses the [event model and simulator](events.md) to feed the engine one delivery at a time. Both paths withhold an on-track recovery until both cars have crossed the timing line. The present build has no live data connection.

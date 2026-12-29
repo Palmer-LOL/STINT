@@ -29,6 +29,10 @@ class Replay {
   constructor(data) {
     if (data.version !== 1) throw Error('Unsupported session format');
     Object.assign(this, data);
+    this.practice = Boolean(data.practice);
+    // JSON cannot encode an unbounded pit interval. Keep the source intact.
+    if (this.cars.some((c) => c.pits.some((v) => v[1] === null)))
+      this.cars = this.cars.map((c) => ({ ...c, pits: c.pits.map(([a, b, p, q]) => [a, b ?? Infinity, p, q]) }));
     this.byNum = new Map(this.cars.map((c) => [c.n, c]));
     this.officialAt = data.officialAt ?? this.end;
     this.refreshFlags();
@@ -82,6 +86,14 @@ class Replay {
   yellowTime(a, b) {
     return this.yellows.reduce((s, [u, v]) => s + Math.max(0, Math.min(b, v) - Math.max(a, u)), 0);
   }
+  // A classification without a finishing crossing cannot tell us when the
+  // car stopped. End the estimate at its last observation, only at results.
+  lastEvidence(c, t) {
+    if (this.practice || t < this.officialAt || c.out != null ||
+        (c.laps.at(-1)?.[0] ?? -1) >= this.checkered) return null;
+    const pit = c.pits.at(-1);
+    return Math.max(c.laps.at(-1)?.[0] ?? 0, (Number.isFinite(pit?.[1]) ? pit[1] : pit?.[0]) ?? 0);
+  }
   sample(c, t) {
     const n = countAt(c.laps, t),
       last = c.laps[n - 1],
@@ -90,9 +102,17 @@ class Replay {
     const box = pit && pit[1] > t;
     const done = t >= this.checkered && last?.[0] >= this.checkered;
     const retired = c.out !== null && t >= c.out;
-    const who = pit ? (box ? pit[2] : pit[3]) : 0;
+    const who = this.practice ? (last?.[2] ?? 0) : pit ? (box ? pit[2] : pit[3]) : 0;
+    const final = t >= this.officialAt;
+    let bestMs = null;
+    if (this.practice) {
+      if (final) bestMs = c.best;
+      else for (let i = 0; i < n; i++)
+        if (bestMs === null || c.laps[i][1] < bestMs) bestMs = c.laps[i][1];
+    }
     const run = c.runs[countAt(c.runs, t) - 1];
-    const until = done ? last[0] : retired ? c.out : t;
+    const observed = this.lastEvidence(c, t);
+    const until = done ? last[0] : retired ? c.out : observed ?? t;
     // Credit time in pit lane only when a same-driver exit is known.
     const stintUntil = box ? Math.min(until, pit[0]) : until;
     return {
@@ -107,7 +127,14 @@ class Replay {
       until,
       stintUntil,
       stint: Math.max(0, Math.min(stintUntil, run[1]) - run[0]),
-      state: retired
+      bestMs,
+      official: final,
+      adjustment: final ? c.adjustment ?? 0 : 0,
+      state: final && c.status === 'dns' ? 'DNS'
+        : final && c.status === 'not-running' ? 'Not running'
+        : observed !== null ? 'Last recorded'
+        : this.practice ? (n ? (final ? 'Session complete' : 'Last recorded') : 'No timed lap')
+        : retired
         ? 'Retired'
         : done
           ? 'Finished'
@@ -126,7 +153,9 @@ class Replay {
       .sort((a, b) =>
         t >= this.officialAt
           ? a.c.finish - b.c.finish
-          : b.n - a.n || (a.last?.[0] || 0) - (b.last?.[0] || 0) || a.c.grid - b.c.grid,
+          : this.practice
+            ? (a.bestMs ?? Infinity) - (b.bestMs ?? Infinity) || a.c.grid - b.c.grid
+            : b.n - a.n || (a.last?.[0] || 0) - (b.last?.[0] || 0) || a.c.grid - b.c.grid,
       );
     const classes = Object.create(null),
       ids = new Map();
@@ -148,7 +177,13 @@ class Replay {
   // Compare at the last line the trailing car has crossed. A trip across
   // the timing line just before its rival is not a lap gained.
   gap(a, b) {
+    if (this.practice)
+      return a.bestMs && b.bestMs ? { ms: a.bestMs - b.bestMs } : null;
     if (!a.n || !b.n) return null;
+    if (a.official && b.official) {
+      if (a.n !== b.n) return { laps: b.n - a.n };
+      return { ms: a.last[0] + a.adjustment - b.last[0] - b.adjustment };
+    }
     if (a.n === b.n) return { ms: a.last[0] - b.last[0] };
     if (a.n > b.n) {
       const g = this.gap(b, a);
@@ -210,6 +245,12 @@ class Replay {
   events(c, from, t, scope = 'focus') {
     const inside = (x) => x[0] >= from && x[0] <= t;
     const events = this.flags.filter(inside).map(([at, f]) => ({ at, kind: f }));
+    if (this.practice && scope !== 'control') {
+      for (const row of c.laps) {
+        if (!inside(row)) continue;
+        if (row[6]) events.push({ at: row[0], kind: 'pit-crossing' });
+      }
+    }
     const notes = scope === 'control' ? this.rc : c.journal;
     if (scope !== 'stops')
       for (const [at, message] of notes.filter(inside)) {
@@ -229,7 +270,7 @@ class Replay {
           after: left ? c.drivers[q] : null,
         });
       });
-    return events.filter((e) => scope !== 'stops' || e.index).sort((a, b) => b.at - a.at);
+    return events.filter((e) => scope !== 'stops' || e.index || e.kind === 'pit-crossing').sort((a, b) => b.at - a.at);
   }
   // A single pass through a class's crossings. Batch simultaneous timestamps.
   // Histories store changes only. They are built once per class, then clipped
@@ -246,9 +287,13 @@ class Replay {
       rows.sort((a, b) =>
         at >= this.officialAt
           ? a.c.finish - b.c.finish
-          : b.n - a.n || (a.last?.[0] || 0) - (b.last?.[0] || 0) || a.c.grid - b.c.grid,
+          : this.practice
+            ? (a.bestMs ?? Infinity) - (b.bestMs ?? Infinity) || a.c.grid - b.c.grid
+            : b.n - a.n || (a.last?.[0] || 0) - (b.last?.[0] || 0) || a.c.grid - b.c.grid,
       );
       const leader = rows[0];
+      if (at >= this.officialAt)
+        for (const s of rows) { s.official = true; s.adjustment = s.c.adjustment ?? 0; }
       rows.forEach((s, i) => {
         const history = changes.get(s.c.n),
           prev = history.at(-1);
@@ -267,6 +312,7 @@ class Replay {
         const [, s, l] = crossings[i++];
         s.n++;
         s.last = l;
+        if (this.practice) s.bestMs = Math.min(s.bestMs ?? Infinity, l[1]);
       }
       record(at);
     }
@@ -408,7 +454,7 @@ class Replay {
       { ...history[i - 1], at: start },
       ...history.slice(i, countAt(history, end, 'at')),
     ];
-    const activeEnd = Math.max(start, Math.min(end, c.out ?? end));
+    const activeEnd = Math.max(start, Math.min(end, c.out ?? this.lastEvidence(c, end) ?? end));
     const spans = [],
       losses = [],
       positions = [];
@@ -477,7 +523,9 @@ class Replay {
       now = this.board(t).ids.get(c.n);
     const changes = c.pits.filter(([a, b, p, q]) => b > start && b <= t && p !== q);
     const times = c.laps.slice(prev.n, now.n).map((l) => l[1]);
-    const drivers = [prev.driver, ...changes.map((p) => c.drivers[p[3]])];
+    const drivers = this.practice
+      ? c.laps.slice(prev.n, now.n).map((l) => c.drivers[l[2]]).filter((d, i, a) => !i || d !== a[i-1])
+      : [prev.driver, ...changes.map((p) => c.drivers[p[3]])];
     return {
       start,
       t,

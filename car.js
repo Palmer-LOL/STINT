@@ -1,6 +1,6 @@
 // Original, stylized class silhouettes. These are identifiers, not livery replicas.
 function machine(c) {
-  const proto = ['GTP', 'LMP2'].includes(c.cls);
+  const proto = ['GTP', 'LMP2', 'P3'].includes(c.cls);
   const top = proto
     ? 'M64 80 Q115 72 154 71 Q193 37 227 40 L259 44 L320 69 L390 67 L446 79 458 108 39 108Z'
     : 'M38 92 L57 73 156 61 Q202 27 256 25 L319 27 Q348 31 393 61 L444 69 455 100 31 103Z';

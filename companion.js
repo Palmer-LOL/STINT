@@ -1,11 +1,34 @@
 'use strict';
 // The simulator and unrestricted replay share the dashboard. Only one race
 // projection is bound to the renderer at a time.
-const sessionKey = 'stint:broadcast:v1:' + daytonaSession;
-const rehearsal = { source: 4200000, delay: 30000 };
+let sessionKey, currentSession, rehearsal, info, drillCar;
+function setArchive(data, metadata) {
+  archive = data;
+  info = metadata;
+  currentSession = sessionId(data);
+  if (currentSession !== info.id) throw new Error('Mismatched session metadata');
+  sessionKey = 'stint:broadcast:v1:' + currentSession;
+  fullReplay = simulator = eventLog = broadcast = null;
+  replayMark = broadcastMark = mark = null;
+  broadcastSpeed = replaySpeed = speed = 10;
+  remembering = canRemember = true;
+  const source = Math.min(info.feedMs ?? 600000, Math.floor(data.end / 2));
+  rehearsal = { source, delay: 30000 };
+  t = Math.min(info.previewMs ?? source, data.end);
+  num = broadcastCar = data.cars.find((c) => c.n === info.focus)?.n ?? data.cars[0].n;
+  other = null;
+  const changes = data.cars.filter((c) => c.pits.some(([, b, x, y]) => b !== null && x !== y));
+  drillCar = (changes.find((c) => c.n === num) ?? changes[0])?.n;
+}
+function updateFragment(on) {
+  const multi = $('sessionSelect').options.length > 1;
+  if (!multi && document.documentElement.dataset.start === 'broadcast') return;
+  const hash = (on ? '#broadcast' : '#replay') + (multi ? '/' + currentSession : '');
+  try { history.replaceState(null, '', hash); } catch { location.hash = hash; }
+}
 let archive, fullReplay, eventLog, simulator, broadcast = null;
 let remembering = true, canRemember = true, lastSaved = 0;
-let replayMark = null, broadcastMark = null, broadcastCar = '75';
+let replayMark = null, broadcastMark = null, broadcastCar;
 let replaySpeed = 10, broadcastSpeed = 10;
 
 function readSession() {
@@ -14,7 +37,7 @@ function readSession() {
     remembering = raw !== 'off';
     if (!raw || !remembering) return null;
     const stored = JSON.parse(raw);
-    return stored?.session === daytonaSession ? stored : null;
+    return stored?.session === currentSession ? stored : null;
   } catch (err) {
     if (!(err instanceof SyntaxError)) canRemember = remembering = false;
     return null;
@@ -25,7 +48,7 @@ function saveSession(force = true) {
   if (!force && performance.now() - lastSaved < 1000) return;
   try {
     localStorage.setItem(sessionKey, JSON.stringify({
-      session: daytonaSession, ...broadcast.state(), mark, car: num, speed,
+      session: currentSession, ...broadcast.state(), mark, car: num, speed,
     }));
     lastSaved = performance.now();
   } catch {
@@ -35,7 +58,7 @@ function saveSession(force = true) {
 function openSimulator() {
   const saved = readSession();
   eventLog = Array.from(daytonaEvents(archive));
-  const start = (state) => new BroadcastSession(daytonaSession, eventLog, archive.end, state);
+  const start = (state) => new BroadcastSession(currentSession, eventLog, archive.end, state);
   try {
     simulator = start(saved ?? rehearsal);
   } catch (error) {
@@ -43,7 +66,9 @@ function openSimulator() {
     simulator = start(rehearsal);
     return;
   }
-  if (simulator.race.byNum.has(saved?.car)) broadcastCar = saved.car;
+  if (simulator.race.byNum.has(saved?.car)) {
+    broadcastCar = saved.car;
+  } else if (!info.focus) broadcastCar = simulator.race.board(simulator.time).all[0].c.n;
   if (Number.isSafeInteger(saved?.mark) && saved.mark >= 0 && saved.mark <= archive.end)
     broadcastMark = saved.mark;
   if ([...$('rate').options].some((x) => +x.value === saved?.speed)) broadcastSpeed = saved.speed;
@@ -52,11 +77,7 @@ function useMode(on, initial = false) {
   if (!initial) {
     if (on === Boolean(broadcast)) return;
     pause();
-    // A replay-first build must not flash the unrestricted timeline on reload.
-    if (document.documentElement.dataset.start === 'replay') {
-      const fragment = on ? '#broadcast' : '#replay';
-      try { history.replaceState(null, '', fragment); } catch { location.hash = fragment; }
-    }
+    updateFragment(on);
     if (broadcast) {
       broadcastMark = mark;
       broadcastCar = num;
@@ -81,13 +102,21 @@ function useMode(on, initial = false) {
     mark = replayMark;
     speed = replaySpeed;
   }
-  group = car().cls;
   view = race.board(t);
+  if (initial && !on && !info.focus)
+    num = view.all[0].c.n;
+  group = car().cls;
+  $('follow').hidden = !on || !drillCar;
+  document.querySelector('.stint h2').textContent = race.practice ? 'Driver laps' : 'Driver stints';
+  document.querySelector('.log h2').textContent = race.practice ? 'Session log' : 'Race log';
+  $('stints').hidden = race.practice;
+  $('scope').options[1].text = race.practice ? 'Pit crossings' : 'Pit stops';
+  $('scope').options[2].text = archive.rc.length ? 'Race control' : 'Flags';
   $('rate').value = speed;
   $('broadcastMode').setAttribute('aria-pressed', on);
   $('replayMode').setAttribute('aria-pressed', !on);
   $('modeBar').classList.toggle('replay', !on);
-  for (const id of ['delayButton', 'setup', 'follow']) $(id).hidden = !on;
+  for (const id of ['delayButton', 'setup']) $(id).hidden = !on;
   $('clockLabel').textContent = on ? 'TV · elapsed' : 'Replay · elapsed';
   $('clock').title = on ? 'Jump within the broadcast' : 'Jump to a race time';
   $('query').value = '';
@@ -182,11 +211,9 @@ function renderTimeline() {
   const scale = broadcast ? 'b' + Math.floor(limit / 1000) : 'replay';
   if (scale !== lastScale) {
     lastScale = scale;
-    const ticks = broadcast ? Array.from({ length: 5 }, (_, i) => Math.floor(limit * i / 4000) * 1000) :
-      [0, 4, 8, 12, 16, 20, 24].map((h) => h * 3600000);
+    const ticks = Array.from({ length: 5 }, (_, i) => Math.floor(limit * i / 4000) * 1000);
     $('hours').innerHTML = [...new Set(ticks)].map((at) => {
-      const text = !broadcast ? pad(at / 3600000) + 'h' :
-        limit < 3600000 ? clock(at).slice(3) : clock(at).slice(0, 5);
+      const text = limit < 3600000 ? clock(at).slice(3) : clock(at).slice(0, 5);
       return `<button data-t="${at}" aria-label="Jump to ${clock(at)}">${text}</button>`;
     }).join('');
   }
@@ -246,13 +273,13 @@ function simulatorDialog() {
     <form class="syncForm" id="configure">
       <label for="sourceTime">Simulated feed time · before delay</label>
       <div class="syncInput"><input id="sourceTime" value="${elapsed}" placeholder="HH:MM:SS" autocomplete="off" required></div>
-      <div class="choices"><button type="button" id="gridStart">Start at grid</button><button type="button" id="practiceStart">Practice · 01:10:00</button></div>
+      <div class="choices"><button type="button" id="gridStart">${race.practice ? 'Session start' : 'Start at grid'}</button><button type="button" id="practiceStart">Practice · ${clock(rehearsal.source)}</button></div>
       <p>Set the source clock for a rehearsal. This can move past your current broadcast. Use HH:MM:SS with optional milliseconds. Your ${broadcast.delay / 1000}s delay still applies.</p>
       <div class="row"><button class="primary right" type="submit">Set feed time</button></div>
     </form>
-    <div class="sessionPrefs">
+    <div class="sessionPrefs" ${drillCar ? '' : 'hidden'}>
       <b>Connection recovery</b>
-      <p class="settingsNote">Interrupt #75’s first handover in a separate simulation with your ${broadcast.delay / 1000}s delay. Your broadcast stays paused here.</p>
+      <p class="settingsNote">Interrupt #${esc(drillCar ?? '')}’s first handover in a separate simulation with your ${broadcast.delay / 1000}s delay. Your broadcast stays paused here.</p>
       <div class="choices"><button id="testDrop">Test feed drop</button></div>
     </div>
     <div class="sessionPrefs">
@@ -263,7 +290,7 @@ function simulatorDialog() {
   $('testDrop').onclick = recoveryDialog;
   const input = $('sourceTime');
   $('gridStart').onclick = () => { input.value = '00:00:00'; input.setCustomValidity(''); };
-  $('practiceStart').onclick = () => { input.value = '01:10:00'; input.setCustomValidity(''); };
+  $('practiceStart').onclick = () => { input.value = clock(rehearsal.source); input.setCustomValidity(''); };
   input.oninput = () => input.setCustomValidity('');
   $('configure').onsubmit = (e) => {
     e.preventDefault();
@@ -306,15 +333,15 @@ function simulatorDialog() {
 }
 
 function recoveryDialog() {
-  const drill = rehearseHandover(daytonaSession, eventLog, archive.end, broadcast.delay);
+  const drill = rehearseHandover(currentSession, eventLog, archive.end, broadcast.delay, drillCar);
   const b = drill.stalled;
-  const held = b.race.board(b.time).ids.get('75');
+  const held = b.race.board(b.time).ids.get(drillCar);
   const stamp = (t) => clock(t) + '.' + String(t % 1000).padStart(3, '0');
   const count = (n) => n.toLocaleString('en-US');
-  dialog('Feed drop · #75', `
+  dialog('Feed drop · #' + drillCar, `
     <div id="drillStatus" class="syncForm" role="status" aria-atomic="true">
       <p class="readout"><b>Feed lost</b><output>${b.staleFor / 1000}s stale</output></p>
-      <h3>#75 · ${esc(held.driver)} · ${esc(held.state)}</h3>
+      <h3>#${esc(drillCar)} · ${esc(held.driver)} · ${esc(held.state)}</h3>
       <p>The feed stopped mid-handover. ${b.delay ? 'The ' + b.delay / 1000 + 's buffer has run out. ' : ''}Timing is frozen at <b>${stamp(b.time)}</b> with ${count(b.offset)} confirmed events. No change has been announced.</p>
       <p id="recoveryError" hidden></p>
     </div>
@@ -340,7 +367,7 @@ function recoveryDialog() {
     const r = resumed.recovery, alert = resumed.notice;
     $('drillStatus').innerHTML = `
       <p class="readout"><b>Feed restored</b><output>${stamp(resumed.time)}</output></p>
-      <h3 id="drillAlert">${esc(alert.before)} handed #75 to ${esc(alert.after)}</h3>
+      <h3 id="drillAlert">${esc(alert.before)} handed #${esc(drillCar)} to ${esc(alert.after)}</h3>
       <p>The handover was confirmed at ${stamp(alert.at)}. Timing resumed from the snapshot at event ${count(r.from)} with the same ${resumed.delay / 1000}s delay.</p>
       <div class="boxes">
         <div>New events<strong>${count(r.to - r.from)}</strong></div>

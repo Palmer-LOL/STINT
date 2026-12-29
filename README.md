@@ -4,36 +4,29 @@
 
 You left the #75 Mercedes in P2 and came back to find it in P2. In between, it dropped to P13, led GTD Pro and got back onto the lead lap five times. STINT reconstructs that story from the timing records and lets you jump to the crossings behind it.
 
-The current replay covers all 60 cars in GTP, LMP2, GTD Pro and GTD at the **2026 Rolex 24 at Daytona**. It runs in a single HTML file with no account, analytics, external fonts or server. The browser computes the recap locally.
+STINT covers the **2025 and 2026 Rolex 24 at Daytona**, the seven WeatherTech tests at the 2025 Roar and both VP Racing SportsCar Challenge races from that weekend. The example above is from 2026. Everything runs in a single offline HTML file with no account, analytics, external fonts or server.
 
 ## Build the replay
 
-Use Python 3.10 or newer and a recent browser with `DecompressionStream`. The importer and builder use only the Python standard library.
+Use Python 3.10 or newer and a recent browser with `DecompressionStream`. Importing the 2025 race flag reports requires Poppler’s `pdftotext`. The [import guide](docs/sessions.md) lists the sources, session IDs, dependencies and timing assumptions.
 
-**Race data is supplied separately.** If you already have a STINT snapshot for this race, place `replay.json.gz` beside `build.py` and skip the import. Otherwise, use the six exports listed in [sources.json](sources.json) from the [IMSA / Al Kamel archive](https://imsa.results.alkamelcloud.com/?season=26_2026&evvent=02_Daytona%20International%20Speedway). Save local copies you have permission to use under these names in a directory called `raw`.
-
-| Export | Local file |
-| --- | --- |
-| Official starting grid | `grid.csv` |
-| Official race results | `official.csv` |
-| Lap and sector time cards | `lap.csv` |
-| Flags and race control messages | `rc.csv` |
-| Pit stop time cards | `stops.json` |
-| Race weather | `weather.csv` |
-
-From the repository root, import the exports once.
+**Race data is supplied separately.** For a session menu with all eleven sessions, the following commands fetch the historical files from IMSA / Al Kamel, verify their checksums and build **STINT-Daytona.html**. Use only records you have permission to access. Once the files are local, replace `--download` with `--verify` to repeat the import offline.
 
 ```sh
-python3 import_daytona.py raw
+python3 import_daytona.py --all raw --download -o dist
+python3 build.py --broadcast STINT-Daytona.html --snapshots dist/*.json.gz
 ```
 
-The importer checks the car IDs, lap counts and elapsed times. It writes `replay.json.gz` and refreshes the SHA-256 checksums in `sources.json`. Review any changes to the manifest before committing.
+Open the file and use **Session** to select a race or test. Race positions follow completed laps. Practice uses fastest laps. Each broadcast has its own saved position, delay and driver watch.
 
-Build the viewer and open **Daytona-2026.html** in your browser.
+To build only the original 2026 replay, place the six local files in [sources.json](sources.json) directly in `raw/` and run the commands below. With the full set above, use `raw/daytona-2026-race` as the input folder instead. Skip the first command if you already have the 2026 `replay.json.gz` beside `build.py`.
 
 ```sh
+python3 import_daytona.py raw --verify
 python3 build.py
 ```
+
+Open **Daytona-2026.html** for the examples below, or select **2026 · Rolex 24 at Daytona** in the combined viewer.
 
 ## Follow a delayed broadcast
 
@@ -44,6 +37,8 @@ Choose **Driver alerts → Follow driver**, then press play. At the default 10×
 Choose **Simulator → Test feed drop** to rehearse a disconnect during a driver change. Try an incomplete response, then reconnect from a timing snapshot. The [recovery drill](docs/broadcast.md#rehearse-a-feed-drop) leaves your saved broadcast alone.
 
 ## Try the overnight recap
+
+In the 2026 session, switch to **Replay** and jump to the final hour.
 
 1. Start with **#75** selected. Open **Catch up → Custom**.
 2. Choose Saturday **14:10** through Sunday **08:10** in Daytona time and select **Apply**.
@@ -57,7 +52,7 @@ The [replay guide](docs/replay.md) covers the controls, the timing model, the re
 
 The [event model](docs/events.md) defines how a timing adapter delivers laps, sectors, pit visits, driver changes, flags and corrections. The engine can consume these records one at a time. Broadcast runs the adapter inside the browser. Replay reads the full snapshot directly.
 
-With the local snapshot in place, `node simulate.js --speed 60` writes newline-delimited JSON to standard output at one race minute per second. Omit the speed for an unpaced stream. Keep generated timing files private.
+Use `node simulate.js --snapshot dist/daytona-2025-race.json.gz` for 2025. With the original local snapshot in place, `node simulate.js --speed 60` writes newline-delimited JSON to standard output at one race minute per second. Omit the speed for an unpaced stream. Keep generated timing files private.
 
 ## Tests
 
@@ -68,7 +63,9 @@ node test_events.js
 node test_broadcast.js
 ```
 
-The regression suite uses the local snapshot and Node.js 18 or newer. It checks 36,756 lap crossings, 1,525 pit visits and 312 lap gains, including the exact point when the replay has enough evidence to confirm a pass.
+Run the [multi-session checks](docs/sessions.md#verify-the-imports) to validate the complete catalogue against the source records, simulator and browser.
+
+The original 2026 regression suite uses `replay.json.gz` and Node.js 18 or newer. It checks 36,756 lap crossings, 1,525 pit visits and 312 lap gains, including the exact point when the replay has enough evidence to confirm a pass.
 
 ```sh
 node test.js

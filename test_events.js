@@ -30,6 +30,9 @@ for (const bad of [
   { ...green, data: { state: '???' } }, { ...green, extra: 1 },
   entry(4, 4, 1), entry(4, '', 1), entry(4, ' 04', 1),
   event(4, 'lap', { ...lap, lap: 0 }, crossing),
+  event(4, 'lap', lap, { ...crossing, driverId: 'd' }),
+  event(4, 'session', {}, { localStartMs: 0, scoring: 'points' }),
+  event(4, 'classification', {}, { results: [{ car, position: 1, bestMs: null, status: 'unknown' }] }),
   event(4, 'sector', { ...split, sector: 4 }, { splitMs: 5 }),
   event(4, 'pit.in', visit, { exit: 10 }), event(4, 'pit.out', { car }, {}),
   event(4, 'control', { id: 'x' }, { text: 'Note', cars: [4], phase: null }),
@@ -37,6 +40,49 @@ for (const bad of [
     { car, position: 1, bestMs: null }, { car: '4', position: 1, bestMs: null },
   ] }),
 ]) assert.throws(() => readEvent(bad), TypeError);
+
+// A lap card establishes a practice driver without creating a pit handover.
+// A correction or rewind must also remove names learned from withdrawn laps.
+{
+  const f = new RaceFeed(session, 20);
+  f.ingest(event(1, 'session', {}, { localStartMs: 0, scoring: 'best-lap' }));
+  f.ingest(entry(2, car, 1));
+  f.ingest(entry(3, '4', 2));
+  f.ingest(event(4, 'lap', { car: '4', lap: 1 }, { ...crossing, lapMs: 850 }, 850));
+  f.ingest(event(5, 'lap', lap, { ...crossing, driverId: 'd', driver: 'Drew' }, 1000));
+  f.ingest(event(6, 'lap', { ...lap, lap: 2 }, { ...crossing, lapMs: 900 }, 1900));
+  assert.equal(sample(f).pos, 2);
+  assert.equal(sample(f).bestMs, 900);
+  assert.equal(sample(f).c.handovers.length, 0);
+  f.ingest(event(7, 'lap', lap, { ...crossing, driverId: 'x', driver: 'Chris' }, 1000, 2000, 2));
+  assert.deepEqual(sample(f).c.drivers, ['Alex', 'Chris']);
+  f.ingest(event(8, 'classification', {}, { results: [
+    { car, position: 1, bestMs: 900 }, { car: '4', position: 2, bestMs: null },
+  ] }, 2100));
+  assert.equal(sample(f).pos, 1);
+  assert.equal(sample(f, '4').bestMs, null);
+  assert.ok(f.rewindTo(950));
+  assert.deepEqual(sample(f).c.drivers, ['Alex']);
+  assert.equal(sample(f).n, 0);
+  assert.equal(sample(f, '4').bestMs, 850);
+}
+// A result penalty changes the final gap, never the timing-line crossing.
+{
+  const f = start();
+  f.ingest(event(4, 'lap', lap, crossing, 1000));
+  f.ingest(event(5, 'lap', { car: '4', lap: 1 }, { ...crossing, lapMs: 1100 }, 1100));
+  f.ingest(event(6, 'classification', {}, { results: [
+    { car, position: 2, bestMs: 1000, adjustmentMs: 500 },
+    { car: '4', position: 1, bestMs: 1100 },
+  ] }, 1200));
+  const race = f.replay;
+  const pre = race.board(1199).ids;
+  assert.equal(race.gap(pre.get(car), pre.get('4')).ms, -100);
+  assert.equal(race.gap(sample(f), sample(f, '4')).ms, 400);
+  assert.equal(sample(f).last[0], 1000);
+}
+console.log('OK · best laps, driver observations, rewinds and classification adjustments');
+
 
 {
   const f = new RaceFeed(session);

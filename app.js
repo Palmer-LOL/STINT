@@ -28,11 +28,16 @@ const colors = {
   LMP2: '#72b8ff',
   GTDPRO: '#ff8088',
   GTD: '#67dcaf',
+  P3: '#72b8ff',
+  GTDX: '#ff8088',
+  GSX: '#67dcaf',
 };
 const label = (k) => (k === 'GTDPRO' ? 'GTD Pro' : k);
 const carColors = ['#ff8a33', '#ab99fe', '#65d5ee', '#f9d063', '#f089ac', '#8faefb'];
+const localDate = (offset) => new Date(Date.parse(info.date + 'T00:00:00Z') + offset * DAY);
+const weekday = (offset) => localDate(offset).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short' });
 const day = (t) =>
-  (race.localStart + t < 86400000 ? 'Sat' : 'Sun') +
+  weekday(Math.floor((race.localStart + t) / DAY)) +
   ' ' +
   clock((race.localStart + t) % 86400000) +
   ' ET';
@@ -41,12 +46,12 @@ const numSort = (a, b) => Number(a.n) - Number(b.n) || a.n.localeCompare(b.n);
 let race,
   view,
   selected,
-  group = 'GTDPRO',
-  num = '75',
-  other = '1',
+  group,
+  num,
+  other,
   mode = 'pace',
   col = 0;
-let t = 85920000,
+let t = 0,
   speed = 10,
   playing = false,
   lastFrame,
@@ -65,6 +70,7 @@ function rankList() {
   return group === 'All' ? view.all : view.classes[group];
 }
 function gapText(a, b) {
+  if (race.practice && !a.bestMs) return '—';
   if (a === b) return 'Leader';
   const gap = race.gap(a, b);
   if (!gap) return '—';
@@ -123,17 +129,24 @@ function tick() {
 function options() {
   const c = car();
   const list = race.cars.filter((v) => v.cls === c.cls && v !== c).sort(numSort);
-  if (!list.some((v) => v.n === other)) other = view.classes[c.cls].find((x) => x.c !== c).c.n;
+  if (!list.some((v) => v.n === other)) other = view.classes[c.cls].find((x) => x.c !== c)?.c.n ?? null;
+  document.querySelector('[data-mode="gap"]').hidden = race.practice || !other;
+  if (!other && mode === 'gap') {
+    mode = 'pace';
+    for (const btn of document.querySelectorAll('[data-mode]'))
+      btn.setAttribute('aria-pressed', btn.dataset.mode === mode);
+  }
   $('other').innerHTML = list
     .map((v) => `<option value="${v.n}">#${v.n} · ${esc(v.team)}</option>`)
     .join('');
   $('other').value = other;
   $('machine').innerHTML = machine(c);
   $('scope').options[0].text = '#' + num + ' + flags';
-  $('tabs').innerHTML = Object.entries(colors)
+  const classes = ['All', ...new Set(race.cars.map((v) => v.cls))];
+  $('tabs').innerHTML = classes.map((id) => [id, colors[id] ?? '#cbd5e1'])
     .map(
       ([id, color]) =>
-        `<button data-group="${id}" aria-pressed="${id === group}" style="--class:${color}">${id !== 'All' ? '<i class="dot"></i>' : ''}${label(id)}</button>`,
+        `<button data-group="${esc(id)}" aria-pressed="${id === group}" style="--class:${color}">${id !== 'All' ? '<i class="dot"></i>' : ''}${esc(label(id))}</button>`,
     )
     .join('');
 }
@@ -178,11 +191,13 @@ function renderRank() {
     num,
     col,
     query,
+    t >= race.officialAt,
     ...list.map((a) => a.c.n + '.' + a.n + a.state + a.who),
   ].join('|');
   if (rankKey === key) return;
   rankKey = key;
-  $('order').textContent = ['Gap', 'Int', 'Last lap'][col];
+  $('order').textContent = [race.practice ? 'Best' : 'Gap', 'Int', 'Last lap'][col];
+  $('order').title = race.practice ? 'Switch between best lap, interval and last lap' : 'Switch between leader gap, interval and last lap';
   const lastFocus = document.activeElement?.dataset.car;
   $('rank').innerHTML =
     list
@@ -191,10 +206,10 @@ function renderRank() {
           place = all ? a.overall : a.pos,
           order = all ? view.all : view.classes[c.cls];
         const interval =
-          col === 2 ? lap(a.last?.[1]) : gapText(a, order[col === 1 ? Math.max(0, place - 2) : 0]);
-        const inactive = a.state === 'Retired';
+          race.practice && col === 0 ? lap(a.bestMs) : col === 2 ? lap(a.last?.[1]) : gapText(a, order[col === 1 ? Math.max(0, place - 2) : 0]);
+        const inactive = ['Retired', 'DNS', 'Not running'].includes(a.state);
         const tag = { 'In pits': 'PIT', 'No crossing': '—', Finished: 'FIN' }[a.state] || '';
-        return `<button class="entrant ${inactive ? 'dim' : ''}" data-car="${c.n}" style="--class:${colors[c.cls]}" aria-pressed="${num === c.n}" title="${esc(c.team)} · ${label(c.cls)} · ${a.n} laps · ${esc(c.drivers.join(', '))}"><span class="p">${place}</span><span class="plate">${c.n}</span><span><b>${esc(a.driver)}${tag ? '<em>' + tag + '</em>' : ''}</b><small>${esc(c.team)}</small></span><span class="interval">${inactive ? 'Retired' : interval}</span></button>`;
+        return `<button class="entrant ${inactive ? 'dim' : ''}" data-car="${c.n}" style="--class:${colors[c.cls] ?? '#cbd5e1'}" aria-pressed="${num === c.n}" title="${esc(c.team)} · ${esc(label(c.cls))} · ${a.n} laps · ${esc(c.drivers.join(', '))}"><span class="p">${a.state === 'DNS' || (race.practice && !a.bestMs) ? '—' : place}</span><span class="plate">${c.n}</span><span><b>${esc(a.driver)}${tag ? '<em>' + tag + '</em>' : ''}</b><small>${esc(c.team)}</small></span><span class="interval">${inactive ? a.state : interval}</span></button>`;
       })
       .join('') || '<div class="empty">No entries match. Try a driver surname or car number.</div>';
   if (lastFocus)
@@ -217,7 +232,7 @@ function render() {
   $('cursor').value = t;
   $('cursor').setAttribute('aria-valuetext', clock(t) + ' elapsed');
   $('status').style.color = { GF: '#61dfad', FCY: '#f3c84f', FF: '#f1f1f1', RED: '#ff8088' }[f] ?? '#c1cad5';
-  const status = broadcast?.buffering ? 'On grid' : t >= race.officialAt ? 'Final results' : flagNames[f];
+  const status = broadcast?.buffering ? (race.practice ? 'Waiting' : 'On grid') : t >= race.officialAt ? 'Final results' : flagNames[f];
   $('status').innerHTML = icon('flag') + status;
   $('wx').innerHTML = view.wx
     ? icon('temp') +
@@ -232,25 +247,27 @@ function render() {
   if (cacheKey !== key) {
     cacheKey = key;
     $('selected').innerHTML =
-      `<div class="row tags"><span class="pill" style="--class:${colors[c.cls]}">${label(c.cls).toUpperCase()}</span><span class="eyebrow">${s.state} · ${s.n} laps</span></div><h2><span class="num">#${num}</span>${esc(dname)}</h2><p>${esc(c.team)}<span>·</span><b style="font-weight:400">${esc(c.model)}</b></p>`;
+      `<div class="row tags"><span class="pill" style="--class:${colors[c.cls] ?? '#cbd5e1'}">${esc(label(c.cls).toUpperCase())}</span><span class="eyebrow">${s.state} · ${s.n} laps</span></div><h2><span class="num">#${num}</span>${esc(dname)}</h2><p>${esc(c.team)}<span>·</span><b style="font-weight:400">${esc(c.model)}</b></p>`;
   }
   const stat = (name, value, cls = '') =>
     `<div><span class="eyebrow">${name}</span><b class="${cls}">${value}</b></div>`;
   $('stats').innerHTML =
-    stat('Class pos.', 'P' + s.pos + '<small> / ' + field.length + '</small>', 'accent') +
+    stat('Class pos.', (s.state === 'DNS' || (race.practice && !s.bestMs) ? '—' : 'P' + s.pos) +
+      '<small> / ' + field.length + '</small>', 'accent') +
     stat('Class gap', gapText(s, field[0])) +
     stat('Last lap', lap(s.last?.[1])) +
-    stat('Pit visits', s.seen) +
-    stat('Driver stint', clock(s.stint));
+    (race.practice
+      ? stat('Best lap', lap(s.bestMs)) + stat('Laps', s.n)
+      : stat('Pit visits', s.seen) + stat('Driver stint', ['DNS', 'Not running', 'Last recorded'].includes(s.state) ? '—' : clock(s.stint)));
   const cmp = view.ids.get(other);
-  const ck = [key, other, cmp.n, cmp.who, mode, $('length').value].join();
+  const ck = [key, other, cmp?.n, cmp?.who, mode, $('length').value].join();
   if (chartKey !== ck) {
     chartKey = ck;
     buildChart(cmp);
   }
   renderStint(s);
   const scope = $('scope').value;
-  const lk = [num, scope, s.seen, s.who, s.state, countAt(race.rc, t), f].join();
+  const lk = [num, scope, race.practice ? s.n : 0, s.seen, s.who, s.state, countAt(race.rc, t), f].join();
   if (logKey !== lk) {
     logKey = lk;
     $('events').innerHTML = stories(race.events(c, 0, t, scope));
@@ -259,6 +276,19 @@ function render() {
 }
 function renderStint(s) {
   const c = s.c;
+  if (race.practice) {
+    const rows = new Map();
+    for (const row of c.laps.slice(0, s.n)) {
+      const stats = rows.get(row[2]) ?? { count: 0, best: Infinity };
+      stats.count++;
+      stats.best = Math.min(stats.best, row[1]);
+      rows.set(row[2], stats);
+    }
+    $('stint').innerHTML = [...rows].map(([i, x]) =>
+      `<div class="dr row">${esc(c.drivers[i])}<span class="right">${x.count} laps · ${lap(x.best)}</span></div>`).join('') +
+      '<div class="note">Fastest recorded laps by driver. Official times can exclude invalid laps.</div>';
+    return;
+  }
   const times = c.drivers.map(() => 0);
   let stack = '';
   for (const [a, b, i] of c.runs) {
@@ -268,10 +298,14 @@ function renderStint(s) {
     if (length)
       stack += `<button style="background:${carColors[i]};flex:${length}" title="${esc(c.drivers[i])} · ${clock(a)} → ${clock(Math.min(s.stintUntil, b))}" aria-label="Go to ${esc(c.drivers[i])} at ${clock(a)}" data-t="${a}"></button>`;
   }
-  const markCurrent = !['Retired', 'Finished', 'In pits'].includes(s.state);
+  const markCurrent = !['Retired', 'Finished', 'In pits', 'DNS', 'Not running', 'Last recorded'].includes(s.state);
   const typical = race.typicalRun(c, t);
   const last = s.c.pits[s.seen - (s.state === 'In pits' ? 2 : 1)];
-  const latest = last ? lap(last[1] - last[0]) : '—';
+  const latest = Number.isFinite(last?.[1]) ? lap(last[1] - last[0]) : '—';
+  if (s.state === 'DNS') {
+    $('stint').innerHTML = '<p class="empty">Did not start.</p>';
+    return;
+  }
   $('stint').innerHTML =
     `<div class="stack">${stack}</div>` +
     times
@@ -309,6 +343,10 @@ function stories(items) {
             main = esc(e.before) + ' → ' + esc(e.after) + ' <b>· ' + lap(e.duration) + '</b>';
             style = '#b3a2ff';
             break;
+          case 'pit-crossing':
+            sym = 'pit';
+            main = 'Timing line crossed in pit lane';
+            break;
           case 'entry':
             sym = 'pit';
             main = 'Entered pit lane · Visit ' + e.index;
@@ -342,7 +380,7 @@ function buildChart(b) {
       ? carLabel(b)
       : '#' + option.value + ' · ' + race.byNum.get(option.value).team;
   }
-  $('versus').hidden = mode === 'table';
+  $('versus').hidden = !b || mode === 'table';
   $('plot').hidden = mode === 'table';
   $('lapRows').hidden = mode !== 'table';
   $('hover').hidden = true;
@@ -351,7 +389,7 @@ function buildChart(b) {
   const rows = [];
   for (let i = first; i <= last; i++) {
     const u = a.c.laps[i - 1],
-      v = i <= b.n ? b.c.laps[i - 1] : null;
+      v = b && i <= b.n ? b.c.laps[i - 1] : null;
 
     rows.push({ i, u, v, delta: v ? u[0] - v[0] : null });
   }
@@ -555,7 +593,7 @@ const DAY = 86400000;
 const stamp = (at, abbrev = false) => {
   const n = race.localStart + at;
   const hour = clock(n % DAY);
-  return (n < DAY ? 'Sat ' : 'Sun ') + (abbrev ? hour.slice(0, 5) : hour);
+  return weekday(Math.floor(n / DAY)) + ' ' + (abbrev ? hour.slice(0, 5) : hour);
 };
 function recapRange() {
   if (summaryRange === -2) return [customStart, customEnd ?? t];
@@ -567,7 +605,8 @@ function rangeEditor(start, end) {
   const field = (name, title, time) => {
     const tod = local ? race.localStart + time : time;
     const date = local
-      ? `<select id="${name}Day" aria-label="${title} day"><option value="0">Sat</option><option value="1" ${tod >= DAY ? 'selected' : ''}>Sun</option></select>`
+      ? `<select id="${name}Day" aria-label="${title} day">${Array.from({ length: Math.floor((race.localStart + archive.end) / DAY) + 1 }, (_, i) =>
+        `<option value="${i}" ${Math.floor(tod / DAY) === i ? 'selected' : ''}>${weekday(i)}</option>`).join('')}</select>`
       : '';
     return `<div class="when"><label for="${name}">${title}</label><div class="row">${date}<input id="${name}" type="text" aria-label="${title}" spellcheck="false" autocomplete="off" placeholder="HH:MM:SS" value="${clock(local ? tod % DAY : tod)}"></div></div>`;
   };
@@ -593,7 +632,7 @@ function bindWindowEditor(start, end) {
     // Preserve sub-second precision when the user leaves a displayed time unchanged.
     if (time <= old && old - time < 1000) return old;
     if (time < 0 && time > -1000) return 0;
-    if (time < 0) throw Error('The race began Saturday at 13:40:27 ET.');
+    if (time < 0) throw Error('The session began ' + day(0) + '.');
     if (time > t)
       throw Error((broadcast ? 'The broadcast' : 'The replay') + ' has only reached ' + day(t) + ' (' + clock(t) + ' elapsed).');
     return time;
@@ -637,7 +676,7 @@ function bindWindowEditor(start, end) {
     follow = true;
     const n = t + (timeBasis === 'local' ? race.localStart : 0);
     $('toTime').value = clock(timeBasis === 'local' ? n % DAY : n);
-    if ($('toTimeDay')) $('toTimeDay').value = n >= DAY ? '1' : '0';
+    if ($('toTimeDay')) $('toTimeDay').value = String(Math.floor(n / DAY));
     dirty();
   };
 }
@@ -650,7 +689,7 @@ function intervalTime(ms) {
 }
 const downText = (n) => (n === 1 ? 'one lap' : n + ' laps');
 function timeLink(at) {
-  return `<button class="intext" data-t="${at}" title="Jump to ${day(at)}">${clock((race.localStart + at) % DAY)}${race.localStart + at < DAY ? ' Sat' : ' Sun'}</button>`;
+  return `<button class="intext" data-t="${at}" title="Jump to ${day(at)}">${clock((race.localStart + at) % DAY)} ${weekday(Math.floor((race.localStart + at) / DAY))}</button>`;
 }
 const recoveryTypes = {
   pit: ['Pit cycle', 'Pit cycles'],
@@ -768,6 +807,9 @@ function report(c, snap, leader) {
   if (start === end) return '<p>Move the replay forward to build a recap.</p>';
   if (prev.state === 'Retired' || prev.state === 'Finished')
     return `<p>#${num} had already ${prev.state === 'Retired' ? 'retired' : 'finished'} when this window began. It recorded no further laps.</p>`;
+  const observed = race.lastEvidence(c, end);
+  if (observed !== null && observed <= start)
+    return '<p>No further crossings or pit activity were recorded for this car.</p>';
   const { best, worst, positions, spans, peak, losses } = j;
   const excursion = positions.length > 1;
   const rank = (p) => '<b>P' + p + '</b>';
@@ -820,7 +862,7 @@ function report(c, snap, leader) {
     if (h.pos === 1) {
       add(
         h.at,
-        `${subject} took the ${label(c.cls)} lead${pit} at ${timeLink(h.at)} and held it for ${intervalTime(h.until - h.at)}.`,
+        `${subject} took the ${esc(label(c.cls))} lead${pit} at ${timeLink(h.at)} and held it for ${intervalTime(h.until - h.at)}.`,
       );
     } else {
       const verb = h === worst ? 'fell to' : 'climbed to';
@@ -843,7 +885,7 @@ function report(c, snap, leader) {
     recoveryStory(j, start, add);
     if (losses.length > 1 && final.back === null)
       add(final.at, `#${num} fell off the lead lap again at ${timeLink(final.at)}.`);
-    if (low > 0 && now.state !== 'Retired') {
+    if (low > 0 && now.state !== 'Retired' && observed === null) {
       const recovered = peak.down - low;
       add(
         end,
@@ -879,13 +921,13 @@ function report(c, snap, leader) {
   const context = [];
   if (yellow >= 60000 && yellow / (end - start) > 0.25)
     context.push(`The field spent ${intervalTime(yellow)} under full course yellow.`);
-  if (now.state !== 'Retired' && now.n) {
+  if (now.state !== 'Retired' && observed === null && now.n) {
     const gap = race.gap(now, leader);
     if (now.pos === 1)
-      context.push(`#${num} ${now.state === 'Finished' ? 'won' : 'leads'} ${label(c.cls)}.`);
+      context.push(`#${num} ${now.state === 'Finished' ? 'won' : 'leads'} ${esc(label(c.cls))}.`);
     else if (gap?.ms >= 0)
       context.push(
-        `At the last shared crossing, #${num} was <b>${seconds(gap.ms)} s</b> behind class leader #${leader.c.n}.`,
+        `${now.official ? 'In the official results' : 'At the last shared crossing'}, #${num} was <b>${seconds(gap.ms)} s</b> behind class leader #${leader.c.n}.`,
       );
   }
   if (now.n - prev.n === 1) context.push(`The only lap took <b>${lap(quick)}</b>.`);
@@ -902,7 +944,7 @@ function journeyChart(c, snap) {
   if (end === start || j.activeEnd <= start || snap.prev.state === 'Finished') return '';
   const xy = (at) => (((at - start) / (end - start)) * 100).toFixed(4);
   const size = race.cars.filter((x) => x.cls === c.cls).length;
-  const y = (p) => 5 + ((p - 1) / (size - 1)) * 54;
+  const y = (p) => 5 + ((p - 1) / Math.max(1, size - 1)) * 54;
   const path =
     j.points.map((p, i) => (i ? 'H' + xy(p.at) + 'V' + y(p.pos) : 'M0 ' + y(p.pos))).join(' ') +
     'H100';
@@ -937,7 +979,7 @@ function catchUp() {
   const snap = race.summary(c, start, end);
   const { now, prev, drivers, yellow, events, stops } = snap;
   const atEnd = race.board(end);
-  const summary = report(c, snap, atEnd.classes[c.cls][0]);
+  const summary = race.practice ? '' : report(c, snap, atEnd.classes[c.cls][0]);
   const presets = [
     [900000, '15m'],
     [3600000, '1h'],
@@ -950,7 +992,7 @@ function catchUp() {
   const box = (title, val) =>
     `<div><span class="eyebrow">${title}</span><strong>${val}</strong></div>`;
   const rival = atEnd.ids.get(other),
-    duel = race.duel(now, rival, start);
+    duel = !race.practice && rival && race.duel(now, rival, start);
   const trend = duel
     ? '<div class="duel"><div class="eyebrow">#' +
       num +
@@ -972,17 +1014,26 @@ function catchUp() {
       duel.end +
       '.</p></div>'
     : '';
+  const practice = `
+    <div class="boxes">${box('Laps', now.n - prev.n)}${box('Quickest', lap(snap.quick))}${box('Car best', lap(now.bestMs))}</div>
+    <h3>Drivers on the timing cards</h3><p>${drivers.map(esc).join(' → ') || 'No completed laps in this interval.'}</p>
+    <p>Practice order uses the fastest recorded laps until the official classification arrives. Driver names are observed at lap completion. Pit crossings alone cannot confirm a handover time.</p>`;
+  const result = now.state === 'DNS' ? '<p>Did not start.</p>' :
+    now.state === 'Not running' ? '<p>Not running at the finish. The archive gives no retirement time.</p>' :
+    end >= race.officialAt && c.adjustment ? `<p>Official elapsed time includes an adjustment of +${seconds(c.adjustment)} s.</p>` : '';
   dialog(
     'Catch up · #' + num + ' ' + c.team,
     `<div class="seg row">${presets.map(([v, n]) => `<button data-range="${v}" aria-pressed="${summaryRange === v}">${n}</button>`).join('')}</div>
     ${summaryRange === -2 ? rangeEditor(start, end) : ''}
     <div id="recap">
     <div id="dates">${day(start)} → ${day(end)}</div>
+    ${result}
+    ${race.practice ? practice : now.state === 'DNS' ? '' : `
     <div class="boxes">${box('Class pos.', 'P' + prev.pos + ' → P' + now.pos)}${box('Pit entries', stops)}${box('Under FCY', short(yellow))}</div>
     ${journeyChart(c, snap)}
     ${recoveryPanel(snap.journey.recoveries)}
     <div id="narrative">${summary}</div>${trend}
-    <h3>Driver rotation</h3><p>${drivers.map(esc).join(' → ')}</p>
+    <h3>Driver rotation</h3><p>${drivers.map(esc).join(' → ')}</p>`}
     <div class="row"><h3>Key moments</h3><button class="right text" id="mark">Mark this time</button></div>
     <div>${stories(events)}</div></div>`,
   );
@@ -999,21 +1050,22 @@ function catchUp() {
 function jumps() {
   const c = car();
   const jumpButton = (v, n) => `<button data-t="${v}">${n}</button>`;
+  const duration = info.durationMs ?? archive.end;
   const options = [
     [0, 'Start'],
-    [21600000, '6 hours'],
-    [43200000, 'Halfway'],
-    [64800000, '18 hours'],
-    [82800000, 'Last hour'],
-    [85800000, 'Last 10 min'],
+    [Math.floor(duration / 4), 'Quarter'],
+    [Math.floor(duration / 2), 'Halfway'],
+    [Math.floor(duration * 3 / 4), 'Three quarters'],
+    [duration - 3600000, 'Last hour'],
+    [duration - 600000, 'Last 10 min'],
     [race.checkered, 'Checkered flag'],
     [race.officialAt, 'Final results'],
-  ].filter(([at]) => at <= ceiling());
+  ].filter(([at]) => at >= 0 && at <= ceiling());
   if (broadcast && !done()) options.push([ceiling(), 'Broadcast now']);
   const pick = (cond) => c.pits.filter(cond);
   const prev = pick((p) => p[0] < t).at(-1),
     next = pick((p) => p[0] > t)[0];
-  const swap = pick((p) => p[1] > t && p[2] !== p[3])[0];
+  const swap = pick((p) => Number.isFinite(p[1]) && p[1] > t && p[2] !== p[3])[0];
   const yellow = race.yellows.find((p) => p[1] > t);
   const links = [
     [prev?.[0], 'Previous pit in'],
@@ -1058,7 +1110,7 @@ function pits() {
         .slice(0, selected.seen)
         .map(
           ([a, b, p, q], i) =>
-            `<button class="story" data-t="${a}"><time>${clock(a)}</time><b>${i + 1}</b><span>${esc(c.drivers[p])}${p !== q && b <= t ? ' → ' + esc(c.drivers[q]) : ''} · <b>${b <= t ? lap(b - a) : 'In pits'}</b></span></button>`,
+            `<button class="story" data-t="${a}"><time>${clock(a)}</time><b>${i + 1}</b><span>${esc(c.drivers[p])}${p !== q && b <= t ? ' → ' + esc(c.drivers[q]) : ''} · <b>${b <= t ? lap(b - a) : t >= race.officialAt ? 'No exit recorded' : 'In pits'}</b></span></button>`,
         )
         .reverse()
         .join('') +
@@ -1067,25 +1119,31 @@ function pits() {
 }
 
 function about() {
+  const source = info.source.startsWith('https://imsa.results.alkamelcloud.com/') ? info.source : 'https://imsa.results.alkamelcloud.com/';
+  const notes = race.practice
+    ? 'WeatherTech test sessions use best laps. Positions are provisional until the official results arrive. Flag times come from the replay clock at one-second resolution. The timing cards identify a driver on each lap. They do not establish the exact time of a change.'
+    : archive.rc.length ? 'Results, grid, timing cards, race control, pit stops and weather are included.'
+    : 'The archive includes the flag report without individual race control messages. Not running is a final status. It does not establish the time of retirement. A pit entry can remain open without a recorded exit.';
   dialog(
     'About this replay',
-    `<h3>2026 Rolex 24 at Daytona</h3>
-  <p>This independent replay uses the <a target="_blank" rel="noreferrer" href="https://imsa.results.alkamelcloud.com/?season=26_2026&amp;evvent=02_Daytona%20International%20Speedway">IMSA / Al Kamel archive</a>. It includes the official grid and results, time cards, pit-stop cards, race control and weather. The car illustrations are stylized. The simulator runs offline. It makes no network requests.</p>
+    `<h3>${esc(info.title)} · ${esc(info.date)}</h3>
+  <p>${esc(info.series)} · <a target="_blank" rel="noreferrer" href="${esc(source)}">IMSA / Al Kamel archive</a></p>
+  <p>${notes} The simulator works offline. The car illustrations are stylized.</p>
   <h3>Broadcast mode</h3>
-  <p>The simulator delivers events on a delayed clock. Adjust Delay to match your video. Pause freezes the simulator. Seek back to review earlier laps, then choose Back to broadcast. Simulator settings let you change the source time or clear saved preferences. Driver alerts follow one driver across car selections.</p>
+  <p>The simulator delivers events on a delayed clock. Adjust Delay to match your video. Pause freezes the simulator. Seek back to review earlier laps, then choose Back to broadcast. Simulator settings let you change the source time or clear saved preferences. In sessions with confirmed handovers, driver alerts follow one driver across car selections.</p>
   <p>Broadcast stores your place, selected car, speed, delay, driver selection and marked time locally when storage is available. You can turn saving off. Replay opens the unrestricted archive with its own temporary mark.</p>
   <h3>Watching the race</h3>
-  <p>Choose a car in Standings. The search includes co-drivers. Select Gap in the header to cycle between leader gap, interval and last lap. Use space to play and the arrows to move one minute. Tap the clock for precise jumps. The slider covers the available race time.</p>
-  <p>Open Catch up for a recap of the selected car. Custom accepts Saturday or Sunday Daytona time (ET) and elapsed race time. Use 24-hour HH:MM or HH:MM:SS. The end follows the replay clock unless you edit it. Choose Apply to refresh. Click an orange timestamp in the story to jump there. Mark a time there, move forward and choose Mark to recap just that period. Playback pauses when the page is hidden.</p>
-  <h3>How the timing works</h3>
+  <p>Choose a car in Standings. The search includes co-drivers. Select ${race.practice ? 'Best' : 'Gap'} to cycle between ${race.practice ? 'best lap' : 'leader gap'}, interval and last lap. Use space to play and the arrows to move one minute. Tap the clock for precise jumps. The slider covers the available race time.</p>
+  <p>Open Catch up for a recap of the selected car. Custom accepts Daytona time (ET) and elapsed race time. Use 24-hour HH:MM or HH:MM:SS. The end follows the replay clock unless you edit it. Choose Apply to refresh. Click an orange timestamp in the story to jump there. Mark a time there, move forward and choose Mark to recap just that period. Playback pauses when the page is hidden.</p>
+  ${race.practice ? '' : `<h3>How the timing works</h3>
   <p>The recap follows every timing-line change, including short shifts during stops. The orange trace shows class position and the red shading marks time off the class lead lap. One extra crossing by a leader is insufficient on its own to classify a car a lap down.</p>
   <h3>Lap recoveries</h3>
   <p>Open Timing evidence in Catch up to see each lap gained, including partial recoveries. Pit cycles match a class leader’s pit visit to the change in order. A likely wave-around requires an active race control call under yellow and a car that stayed out. The public log does not name recipients.</p>
   <p>On track means the two cars crossed in reverse order on consecutive trips past the line under green, with no pit visits and a swing of five seconds or less. Sector splits can narrow down where it happened. Timing alone cannot show whether traffic or a driver yielding played a role. Unclear means the evidence is incomplete or mixed.</p>
   <p>The grid sets the initial order. Each finish-line crossing updates the standings. Gaps compare the last common completed lap, with full laps shown separately. Positions between crossings are approximate. A dash means a gap is pending, for example after a lead change. Race control penalties can affect the official results, shown after the last finisher. Lap times include recorded laps later invalidated for awards.</p>
   <p>Lap analysis compares matching lap numbers, even when completed at different times. Lap dots include pit laps and cautions. A point on the pace chart jumps to the selected car’s crossing. A gap point jumps to the later crossing. The gap chart subtracts the rival’s crossing time from the selected car’s. Sector times come from completed laps only.</p>
-  <p>Driver stints start at the green or a handover at pit exit. The departing driver’s time ends at pit entry. A stop with the same driver stays inside the stint. Typical green run is the median of up to five prior runs longer than 30 minutes without a full course yellow, with a minimum of two samples. It is not a fuel reading.</p>
-  <p>Pit history includes passes through the lane. Race log includes flags and messages explicitly naming the selected car. Some multi-car or indirect references can be missed. Select Race control for the full log. Weather shows the latest recorded sample.</p>`,
+  <p>Driver stints start at the green or a handover at pit exit. The departing driver’s time ends at pit entry. A stop with the same driver stays inside the stint. When a car has no recorded finish or retirement, the final estimate ends at the last available crossing or pit record. Typical green run is the median of up to five prior runs longer than 30 minutes without a full course yellow, with a minimum of two samples. It is not a fuel reading.</p>
+  <p>Pit history includes passes through the lane. Race log includes flags and messages explicitly naming the selected car. Some multi-car or indirect references can be missed. Select Race control for the full log. Weather shows the latest recorded sample.</p>`}`,
   );
 }
 function connect() {
@@ -1223,22 +1281,53 @@ function connect() {
     if (document.hidden) pause();
   });
 }
+function failed(e) {
+  $('app').hidden = true;
+  $('loading').hidden = false;
+  $('loading').textContent = 'Unable to load session. ' + e.message;
+  console.error(e);
+}
 async function boot() {
-  const bytes = Uint8Array.from(atob($('data').textContent.trim()), (ch) => ch.charCodeAt(0));
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-  archive = await new Response(stream).json();
-  $('app').hidden = false;
-  $('loading').hidden = true;
+  const select = $('sessionSelect');
+  const snapshots = [...document.querySelectorAll('script.snapshot')];
+  const entries = snapshots.map((el) => JSON.parse(el.dataset.info));
+  const [requested, id] = location.hash.slice(1).split('/');
+  entries.forEach((entry) => select.add(new Option(entry.date.slice(0, 4) + ' · ' + entry.title, entry.id)));
+  $('sessionPicker').hidden = snapshots.length === 1;
+  async function loadSession(index, on) {
+    if (archive) pause();
+    select.disabled = true;
+    const bytes = Uint8Array.from(atob(snapshots[index].textContent.trim()), (ch) => ch.charCodeAt(0));
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    setArchive(await new Response(stream).json(), entries[index]);
+    mode = 'pace';
+    col = 0;
+    timeBasis = 'local';
+    for (const btn of document.querySelectorAll('[data-mode]'))
+      btn.setAttribute('aria-pressed', btn.dataset.mode === mode);
+    $('scope').value = 'focus';
+    select.selectedIndex = index;
+    const year = info.date.slice(0, 4);
+    document.title = 'STINT · ' + info.title + ' / ' + year;
+    $('eventName').textContent = info.title;
+    $('season').textContent = year;
+    const date = localDate(0).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+    const last = Math.floor((archive.localStart + archive.end) / DAY);
+    const dates = date + (last ? '–' + localDate(last).getUTCDate() : '') + ', ' + year;
+    $('venue').textContent = 'Daytona International Speedway · ' + dates;
+    $('sessionDetail').textContent = date + ' · ' + (archive.practice ? 'Practice · Best lap' : 'Race') +
+      ' · ' + archive.cars.length + ' entries';
+    $('app').hidden = false;
+    $('loading').hidden = true;
+    useMode(on, true);
+    select.disabled = false;
+  }
   connect();
-  useMode(document.documentElement.dataset.start === 'broadcast' || location.hash === '#broadcast', true);
+  select.onchange = () => loadSession(select.selectedIndex, Boolean(broadcast))
+    .then(() => updateFragment(Boolean(broadcast))).catch(failed);
+  await loadSession(Math.max(0, entries.findIndex((e) => e.id === id)),
+    requested === 'broadcast' || (requested !== 'replay' && document.documentElement.dataset.start === 'broadcast'));
   document.fonts.ready.then(draw);
   requestAnimationFrame(tick);
 }
-boot().catch((e) => {
-  $('app').hidden = true;
-  $('loading').hidden = false;
-  $('loading').textContent =
-    'Unable to load replay. Open this file in a recent Chrome, Safari, Edge or Firefox browser. ' +
-    e.message;
-  console.error(e);
-});
+boot().catch(failed);

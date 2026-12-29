@@ -1,6 +1,8 @@
 # Broadcast companion
 
-Use **Broadcast** to rehearse watching a race on a delayed video stream. STINT plays the 2026 Daytona timing archive locally. You supply the video and choose the offset. No live timing service, video player or application server is involved.
+Use **Broadcast** to rehearse watching a race on a delayed video stream. STINT plays the selected timing archive locally. You supply the video and choose the offset. No live timing service, video player or application server is involved.
+
+The [combined viewer](sessions.md) supports all eleven sessions. Choose **Session** to switch events. Each has a separate saved broadcast. The two Rolex 24 races support driver alerts and the feed-drop drill. The examples and event offsets below use **2026 · Rolex 24 at Daytona**.
 
 ## Try a handover in 24 seconds
 

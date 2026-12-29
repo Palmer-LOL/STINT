@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en" data-start="START_MODE"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark"><meta name="theme-color" content="#0b0e13">
-<title>STINT · Daytona 24 / 2026</title>
+<title>STINT · Daytona</title>
 <style>/*FONTS*/
 /*CSS*/</style></head>
 <body>
@@ -28,7 +28,7 @@
 <main>
 <header class="row">
   <div class="logo row"><svg width="33" height="30" aria-hidden="true" viewBox="0 0 40 32"><path fill="currentColor" d="M12 2H40L36 9H10l-2 4h25l-9 17H0l4-7h18l2-4H2Z"/></svg>STINT</div>
-  <div class="event row"><h1>Rolex 24 at Daytona</h1><span class="year">2026</span></div>
+  <div class="event row"><h1 id="eventName">Daytona</h1><span class="year" id="season"></span></div>
   <div class="right row">
     <span id="wx"></span><button id="about" class="icon" aria-label="About the replay" title="Data and controls"><svg><use href="#info"/></svg></button>
     <button id="catch" class="primary"><svg><use href="#history"/></svg>Catch up</button>
@@ -36,6 +36,11 @@
 </header>
 <div id="loading">Opening Daytona timing archive…</div>
 <div id="app" hidden>
+<div class="sessionPicker row" id="sessionPicker" hidden>
+  <label class="eyebrow" for="sessionSelect">Session</label>
+  <select id="sessionSelect" aria-label="Choose timing session"></select>
+  <span id="sessionDetail"></span>
+</div>
 <section class="panel timing" aria-label="Timing controls">
   <div class="modebar" id="modeBar">
     <div class="seg row" role="group" aria-label="Viewing mode">
@@ -100,10 +105,10 @@
   <section class="panel log"><div class="row heading"><h2>Race log</h2><select id="scope" aria-label="Filter events" class="right"><option value="focus">Selected car</option><option value="stops">Pit stops</option><option value="control">Race control</option></select></div><div id="events"></div></section>
 </div>
 </div>
-<footer class="row">Daytona International Speedway · Jan 24–25, 2026 <button class="text right" id="sources">Timing sources &amp; methodology</button></footer>
+<footer class="row"><span id="venue"></span> <button class="text right" id="sources">Timing sources &amp; methodology</button></footer>
 </div></main>
 <dialog id="dialog" aria-labelledby="heading"><div id="dialogBar" class="row"><h2 id="heading"></h2><button class="icon right" id="close" aria-label="Close dialog"><svg><use href="#xclose"/></svg></button></div><div id="body"></div></dialog>
-<script type="application/octet-stream" id="data">PAYLOAD</script>
+<!--ARCHIVES-->
 <script>/*ENGINE*/</script>
 <script>/*EVENTS*/</script>
 <script>/*DAYTONA*/</script>

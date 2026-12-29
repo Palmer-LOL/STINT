@@ -23,11 +23,15 @@ async function play(events, speed, deliver, now = () => performance.now(), wait 
 }
 
 async function main(args) {
-  const speed = args.length ? Number(args[1]) : 0;
-  if (args.length && (args[0] !== '--speed' || args.length !== 2 || !args[1].trim() ||
-      !Number.isFinite(speed) || speed < 0))
-    throw new Error('Usage: node simulate.js [--speed N] (0 = unpaced, 1 = real time)');
-  const snapshot = JSON.parse(gunzipSync(readFileSync(__dirname + '/replay.json.gz')));
+  const { parseArgs } = require('node:util');
+  const { values } = parseArgs({ args, options: {
+    speed: { type: 'string', default: '0' },
+    snapshot: { type: 'string', default: __dirname + '/replay.json.gz' },
+  } });
+  const speed = Number(values.speed);
+  if (!values.speed.trim() || !Number.isFinite(speed) || speed < 0)
+    throw new Error('Usage: node simulate.js [--snapshot FILE] [--speed N]');
+  const snapshot = JSON.parse(gunzipSync(readFileSync(values.snapshot)));
   await play(daytonaEvents(snapshot), speed, (e) => {
     if (!process.stdout.write(JSON.stringify(e) + '\n')) return once(process.stdout, 'drain');
   });

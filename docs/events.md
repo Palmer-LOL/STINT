@@ -4,11 +4,12 @@ A timing adapter translates its source into JSON records. [RaceFeed](../events.j
 
 ## Try it locally
 
-With Node.js 18 or later, run `node test_events.js` without any race data. To replay Daytona, first [build the local snapshot](../README.md#build-the-replay). From the repository root, run either command.
+With Node.js 18 or later, run `node test_events.js` without any race data. To replay Daytona, first [build the local snapshot](../README.md#build-the-replay). From the repository root, choose a command for your local snapshot. The sprint example uses the [session catalogue](sessions.md).
 
 ```sh
 node simulate.js --speed 60 > practice.ndjson
 node simulate.js > full.ndjson
+node simulate.js --snapshot dist/roar-2025-vp-1.json.gz > sprint.ndjson
 ```
 
 At 60×, a race minute takes one second. The default speed of 0 emits the whole stream as fast as the reader allows. A speed of 1 uses real time. Speed affects delivery only. Keep the output private with the source timing data.
@@ -67,9 +68,9 @@ Every row uses the envelope above. The table lists the exact members of the `key
 
 | Type | Key | Data | Meaning |
 | --- | --- | --- | --- |
-| `session` | `{}` | `localStartMs` | Local milliseconds since midnight at race start, 0–86,399,999. Send at race time zero. |
-| `entry` | `car` | `class`, `grid`, `team`, `model`, `driverId`, `driver` | Grid and starting driver at race time zero. Overall grid position starts at 1. The other fields are strings. |
-| `lap` | `car`, `lap` | `lapMs`, `inPit` | Completed lap. `inPit` is true or false for a timing line crossing in pit lane, or null when unknown. |
+| `session` | `{}` | `localStartMs`, optional `scoring` | Local milliseconds since midnight at session start, 0–86,399,999. Send at time zero. Omit scoring for races. Use `best-lap` for practice. |
+| `entry` | `car` | `class`, `grid`, `team`, `model`, `driverId`, `driver` | Grid and starting driver at race time zero. Practice uses a neutral order and a placeholder driver until a lap arrives. Overall grid position starts at 1. The other fields are strings. |
+| `lap` | `car`, `lap` | `lapMs`, `inPit`, optional `driverId` and `driver` together | Completed lap. Practice cards can identify who drove the lap. This observation cannot trigger a handover alert. `inPit` is true or false for a timing line crossing in pit lane, or null when unknown. |
 | `sector` | `car`, `lap`, `sector` | `splitMs` | Sector line crossing and individual split duration. The current replay supports sectors 1–3. |
 | `pit.in` | `car`, `visit` | `{}` | Start an open visit. |
 | `pit.out` | `car`, `visit` | `{}` | Close that visit. Exit time must follow entry. |
@@ -78,7 +79,7 @@ Every row uses the envelope above. The table lists the exact members of the `key
 | `control` | `id` | `text`, `cars`, `phase` | Message, array of explicitly named car numbers and optional procedure meaning. Use `[]` for no named cars. |
 | `retirement` | `car` | `{}` | Explicit retirement. A long gap between crossings alone cannot establish this. |
 | `weather` | `id` | `airF`, `trackF` | Finite numeric temperatures in °F. |
-| `classification` | `{}` | `results` | Array of objects with `car`, `position` and `bestMs`. Positions must cover 1 through the field size exactly once. Best time can be null. |
+| `classification` | `{}` | `results` | Array of objects with `car`, `position` and `bestMs`. Positions must cover 1 through the field size exactly once. Best time can be null. Optional result fields are `status` (`dns` or `not-running`) and a positive `adjustmentMs` added to the last crossing for official gaps. |
 
 Lap numbers start at 1. Lap times, best times and splits are positive integer milliseconds. Assign a distinct report ID to each separate flag, message or weather observation, even if the contents repeat. Visit IDs are scoped to one car. Use consistent driver IDs across that car’s stints.
 
@@ -88,7 +89,7 @@ Lap numbers start at 1. Lap times, best times and splits are positive integer mi
 - Count a visit at entry. Until exit, keep the existing driver and pause the stint clock. Credit the lane time when that driver stays in the car. On a swap, leave it unassigned. An unmatched exit waits for entry. A change waits for an exit with the same car, visit and race time. A late change revises driver attribution. The first open stop blocks subsequent visits until it closes. Overlapping visits are skipped until corrected.
 - The first flag defaults to unknown. An open caution continues until another flag. Set `phase` to `pass-around`, `final-wave-by`, `end` or null. Null leaves the procedure unchanged. Translate procedures in the adapter so the engine can interpret messages in any language. A procedure alone cannot establish the recipient of a wave-around.
 - An on-track recovery needs both green crossings and supporting evidence. The engine can confirm a reversal before it can locate the sector. Missing pit-line evidence prevents confirmation. See the [recovery rules](replay.md#lap-recoveries).
-- A checkered flag marks cars finished as they cross. Only a complete classification covering all entries switches the board to official order, at its delivery time. Keep the final results out of entry records.
+- A checkered flag marks cars finished as they cross. Only a complete classification covering all entries switches the board to official order, at its delivery time. Keep the final results out of entry records. A final non-running status cannot establish the time of a retirement. In practice the official best can differ from the fastest provisional lap, or be null if no time was accepted.
 
 ## Timing snapshots
 
@@ -100,8 +101,8 @@ The [connection rehearsal](broadcast.md#how-recovery-works) adds a contiguous de
 
 ## Daytona adapter and checks
 
-[daytona.js](../daytona.js) reads the local archive in memory and sorts the simulated deliveries. The archive lacks a live delivery log. The simulation makes each lap card and its available splits visible at lap completion, preserving the reconstructed earlier sector times. Other facts arrive at their recorded times. Only the starting driver is present on the grid. The adapter introduces other drivers at pit exit and publishes official results at the final crossing to match the offline replay. The later impound notice falls outside this simulation.
+[daytona.js](../daytona.js) reads the local archive in memory and sorts the simulated deliveries. The archive lacks a live delivery log. The simulation makes each lap card and its available splits visible at lap completion, preserving the reconstructed earlier sector times. Other facts arrive at their recorded times. Race drivers appear at the start or a confirmed pit exit. Practice drivers appear on their first lap card. The adapter publishes results at the later of the last crossing and last flag. The later 2026 impound notice falls outside this simulation. Each snapshot supplies its own session ID. See [how the sources differ](sessions.md#how-the-sources-differ).
 
-`node test_events.js` covers the contract, revisions, delays, pit joins, inference and playback speed with synthetic data. `node test_daytona.js` serializes and delivers 152,599 events, comparing all 60 cars at each minute from the start and once more at the finish. It checks the full recovery histories and the 393 ms between #75’s lap 319 crossing and confirmation by #4.
+`node test_events.js` covers the contract, revisions, delays, pit joins, inference and playback speed with synthetic data. For the original 2026 snapshot, `node test_daytona.js` serializes and delivers 152,599 events, comparing all 60 cars at each minute from the start and once more at the finish. It checks the full recovery histories and the 393 ms between #75’s lap 319 crossing and confirmation by #4.
 
 The [broadcast companion](broadcast.md) uses the same event generator inside the single-file viewer. It releases records on a delayed clock and keeps the unrestricted snapshot available in Replay mode. The built-in connection rehearsal runs offline.

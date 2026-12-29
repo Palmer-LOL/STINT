@@ -18,22 +18,25 @@ const listOf = (decode) => (xs) => {
   if (!Array.isArray(xs)) throw new TypeError('Expected array');
   return Array.from(xs, decode);
 };
-function shape(fields) {
+function shape(fields, optional = {}) {
   const keys = Object.keys(fields);
   return (x) => {
-    if (!x || typeof x !== 'object' || Array.isArray(x) || Object.keys(x).length !== keys.length)
+    if (!x || typeof x !== 'object' || Array.isArray(x) || Object.keys(x).some((k) => !Object.hasOwn(fields, k) && !Object.hasOwn(optional, k)))
       throw new TypeError('Expected fields [' + keys.join(', ') + ']');
     const out = {};
     for (const k of keys) {
       if (!Object.hasOwn(x, k)) throw new TypeError('Missing ' + k);
       out[k] = fields[k](x[k]);
     }
+    for (const k of Object.keys(optional)) {
+      if (Object.hasOwn(x, k)) out[k] = optional[k](x[k]);
+    }
     return out;
   };
 }
 const resultList = listOf(shape({
   car: idField, position: positive, bestMs: (x) => x === null ? null : positive(x),
-}));
+}, { status: oneOf('dns', 'not-running'), adjustmentMs: positive }));
 function classification(xs) {
   const rows = resultList(xs);
   if (!rows.length || new Set(rows.map((x) => x.car)).size !== rows.length ||
@@ -50,11 +53,11 @@ const empty = shape({});
 const driverFields = { driverId: idField, driver: textField };
 const temperature = field(Number.isFinite, 'temperature');
 const eventTypes = {
-  session: [empty, shape({ localStartMs: field((x) => msField(x) < 86400000, 'local time') })],
+  session: [empty, shape({ localStartMs: field((x) => msField(x) < 86400000, 'local time') }, { scoring: oneOf('best-lap') })],
   entry: [forCar, shape({
     class: idField, grid: positive, team: textField, model: textField, ...driverFields,
   })],
-  lap: [shape({ car: idField, lap: positive }), shape({ lapMs: positive, inPit: oneOf(true, false, null) })],
+  lap: [shape({ car: idField, lap: positive }), shape({ lapMs: positive, inPit: oneOf(true, false, null) }, driverFields)],
   sector: [shape({ car: idField, lap: positive, sector: oneOf(1, 2, 3) }), shape({ splitMs: positive })],
   'pit.in': [forVisit, empty],
   'pit.out': [forVisit, empty],
@@ -79,6 +82,8 @@ function readEvent(input) {
   const [key, data] = eventTypes[e.type];
   e.key = key(e.key);
   e.data = e.data === null ? null : data(e.data);
+  if (e.type === 'lap' && e.data && Boolean(e.data.driverId) !== Boolean(e.data.driver))
+    throw new TypeError('A lap driver requires both ID and name');
   return e;
 }
 
@@ -139,8 +144,10 @@ class RaceFeed {
       sequences.add(e.seq);
       feed.latest.set(id, e);
       if (e.data === null) continue;
-      if (e.type === 'session') feed.replay.localStart = e.data.localStartMs;
-      else if (e.type === 'classification') feed.results = e;
+      if (e.type === 'session') {
+        feed.replay.localStart = e.data.localStartMs;
+        feed.replay.practice = e.data.scoring === 'best-lap';
+      } else if (e.type === 'classification') feed.results = e;
       else if (Object.hasOwn(feed.reports, e.type)) feed.reports[e.type].set(e.key.id, e);
       else feed.indexCar(e);
     }
@@ -228,6 +235,7 @@ class RaceFeed {
     const race = this.replay;
     if (type === 'session') {
       race.localStart = data?.localStartMs ?? 0;
+      race.practice = data?.scoring === 'best-lap';
     } else if (type === 'classification') {
       this.results = data && e;
       this.rank();
@@ -247,7 +255,14 @@ class RaceFeed {
       } else if (type === 'lap') {
         if (!c) return;
         // Only a correction can require replacing an already scored suffix.
-        if (key.lap <= c.laps.length) c.laps.length = key.lap - 1;
+        if (key.lap <= c.laps.length) {
+          c.laps.length = key.lap - 1;
+          // Drop names seen only on a withdrawn or rewound practice lap.
+          if (race.practice) {
+            c.laps.length = 0;
+            c.drivers.length = c.driverIds.length = 1;
+          }
+        }
         this.appendLaps(c, car);
       } else this.rebuild(key.car, car);
     }
@@ -288,7 +303,14 @@ class RaceFeed {
       const row = car.laps.get(c.laps.length + 1);
       const lap = row?.crossing;
       if (!lap || lap.at <= (c.laps.at(-1)?.[0] ?? 0)) break;
-      const who = c.runs[feedEngine.countAt(c.runs, lap.at) - 1][2];
+      let who = c.runs[feedEngine.countAt(c.runs, lap.at) - 1][2];
+      if (lap.data.driverId) {
+        who = c.driverIds.indexOf(lap.data.driverId);
+        if (who === -1) {
+          c.drivers.push(lap.data.driver);
+          who = c.driverIds.push(lap.data.driverId) - 1;
+        }
+      }
       const inPit = lap.data.inPit === null ? null : Number(lap.data.inPit);
       c.laps.push([lap.at, lap.data.lapMs, who, ...row.splits, inPit]);
     }
@@ -339,6 +361,7 @@ class RaceFeed {
     }
     race.refreshCar(c);
     // A late handover can change driver attribution on already scored laps.
+    if (race.practice) c.laps.length = 0;
     if (!c.laps.length) this.appendLaps(c, car);
     else for (const lap of c.laps) lap[2] = c.runs[feedEngine.countAt(c.runs, lap[0]) - 1][2];
   }
@@ -384,6 +407,8 @@ class RaceFeed {
       const row = complete && rows.find((x) => x.car === c.n);
       c.finish = row?.position ?? null;
       c.best = row?.bestMs ?? null;
+      c.status = row?.status ?? null;
+      c.adjustment = row?.adjustmentMs ?? null;
     }
     race.traces?.clear();
   }

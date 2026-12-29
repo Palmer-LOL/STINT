@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en" data-start="START_MODE"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark"><meta name="theme-color" content="#0b0e13">
 <title>STINT · Daytona 24 / 2026</title>
 <style>/*FONTS*/
@@ -21,6 +21,9 @@
 <symbol id="temp" viewBox="0 0 24 24"><path d="M9 13V5a3 3 0 0 1 6 0v8a5 5 0 1 1-6 0zM12 10v7"/></symbol>
 <symbol id="pit" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 17V7h3a3 3 0 1 1 0 6h-3"/></symbol>
 <symbol id="bars" viewBox="0 0 24 24"><path d="M4 20V9m5 11V4m5 16v-6m5 6V7" stroke-width="3"/></symbol>
+<symbol id="signal" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M7.8 7.7a6 6 0 0 0 0 8.6M16.2 7.7a6 6 0 0 1 0 8.6M5 4.8a10 10 0 0 0 0 14.4M19 4.8a10 10 0 0 1 0 14.4"/></symbol>
+<symbol id="bell" viewBox="0 0 24 24"><path d="M5.5 10a6.5 6.5 0 1 1 13 0c0 3 1 5 2.5 7H3c1.5-2 2.5-4 2.5-7ZM10 20a2.5 2.5 0 0 0 4 0M12 2v1"/></symbol>
+<symbol id="settings" viewBox="0 0 24 24"><path d="M3 7h5m4 0h9M3 17h9m4 0h5"/><circle cx="10" cy="7" r="2.5"/><circle cx="14" cy="17" r="2.5"/></symbol>
 </defs></svg>
 <main>
 <header class="row">
@@ -33,20 +36,40 @@
 </header>
 <div id="loading">Opening Daytona timing archive…</div>
 <div id="app" hidden>
-<section class="timeline panel">
+<section class="panel timing" aria-label="Timing controls">
+  <div class="modebar" id="modeBar">
+    <div class="seg row" role="group" aria-label="Viewing mode">
+      <button id="broadcastMode"><svg><use href="#signal"/></svg>Broadcast</button>
+      <button id="replayMode" title="Unrestricted replay with the full race timeline">Replay</button>
+    </div>
+    <button id="delayButton" aria-haspopup="dialog"><svg><use href="#watch"/></svg>Delay <strong id="delayValue"></strong><svg><use href="#down"/></svg></button>
+    <span id="feedStatus"></span>
+    <button id="returnNow" hidden><svg><use href="#signal"/></svg>Back to broadcast</button>
+    <button id="follow" aria-haspopup="dialog"><svg><use href="#bell"/></svg><span>Driver alerts</span></button>
+    <button id="setup" aria-haspopup="dialog" aria-label="Simulator settings" title="Simulator settings"><svg><use href="#settings"/></svg><span>Simulator</span></button>
+  </div>
+  <div class="timeline">
+
   <div class="transport row">
     <button id="prev" class="icon" aria-label="Back one minute" title="Back one minute (←)"><svg><use href="#back"/></svg></button>
     <button id="toggle" class="primary icon" aria-label="Play replay" title="Play or pause (space)"><svg><use href="#play"/></svg></button>
     <button id="next" class="icon" aria-label="Forward one minute" title="Forward one minute (→)"><svg style="transform:rotate(180deg)"><use href="#back"/></svg></button>
     <select id="rate" aria-label="Playback speed"><option value="1">1×</option><option value="5">5×</option><option value="10" selected>10×</option><option value="30">30×</option><option value="60">60×</option><option value="300">300×</option><option value="900">900×</option></select>
   </div>
-  <button id="clock" title="Jump to a race time"><span class="eyebrow"><i></i>Replay · elapsed</span><b id="time"></b></button>
+  <button id="clock" title="Jump to a race time"><span class="eyebrow"><i></i><span id="clockLabel">Replay · elapsed</span></span><b id="time"></b></button>
   <div class="seeker">
     <div class="row trackline"><span id="day"></span><span class="right row"><i class="swatch"></i>Full course yellow</span></div>
     <div class="track"><div id="strip"></div><div id="progress"></div><span id="knob"></span><input id="cursor" type="range" min="0" step="1" aria-label="Race elapsed time"><output id="hint" hidden></output></div>
     <div class="hours row" id="hours"></div>
   </div>
   <div class="jump"><span id="status" class="row"></span><button id="jump">Jump to <svg><use href="#down"/></svg></button></div>
+  </div>
+  <div id="driverNotice" class="row" hidden>
+    <svg><use href="#bell"/></svg>
+    <span role="status" aria-live="polite" id="announcement"></span>
+    <button id="showCar" class="right"></button>
+    <button class="icon" id="dismiss" aria-label="Dismiss driver alert"><svg><use href="#xclose"/></svg></button>
+  </div>
 </section>
 <div id="layout">
 <section class="panel tower">
@@ -81,5 +104,8 @@
 </div></main>
 <dialog id="dialog" aria-labelledby="heading"><div id="dialogBar" class="row"><h2 id="heading"></h2><button class="icon right" id="close" aria-label="Close dialog"><svg><use href="#xclose"/></svg></button></div><div id="body"></div></dialog>
 <script type="application/octet-stream" id="data">PAYLOAD</script>
-<script>/*ENGINE*/</script><script>/*CAR*/</script><script>/*APP*/</script>
+<script>/*ENGINE*/</script>
+<script>/*EVENTS*/</script>
+<script>/*DAYTONA*/</script>
+<script>/*BROADCAST*/</script><script>/*CAR*/</script><script>/*COMPANION*/</script><script>/*APP*/</script>
 </body></html>

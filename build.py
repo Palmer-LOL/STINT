@@ -1,13 +1,13 @@
 """Compile an offline, single-file race viewer. Uses only the standard library."""
 from base64 import b64encode
 from pathlib import Path
-import sys
+import argparse
 
 HERE=Path(__file__).resolve().parent
 def encode(name):
     return b64encode((HERE/name).read_bytes()).decode('ascii')
 
-def build():
+def build(broadcast=False):
     fonts=''
     for name,weight,filename in [('Inter',400,'Inter_400Regular'),('Inter',700,'Inter_700Bold'),('DM',400,'DMMono_400Regular'),('Barlow',700,'BarlowCondensed_700Bold_Italic')]:
         style='italic' if name=='Barlow' else 'normal'
@@ -16,11 +16,19 @@ def build():
     for license_file in sorted((HERE/'fonts').glob('*LICENSE.txt')):
         fonts+='/*'+license_file.read_text(encoding='utf8')+'*/\n'
     html=(HERE/'page.html').read_text(encoding='utf8').replace('/*FONTS*/',fonts)
-    for anchor,src in [('CSS','style.css'),('ENGINE','engine.js'),('CAR','car.js'),('APP','app.js')]:
+    html=html.replace('START_MODE','broadcast' if broadcast else 'replay')
+    resources = [('CSS','style.css'), ('ENGINE','engine.js'), ('EVENTS','events.js'),
+                 ('DAYTONA','daytona.js'), ('BROADCAST','broadcast.js'), ('CAR','car.js'),
+                 ('COMPANION','companion.js'), ('APP','app.js')]
+    for anchor,src in resources:
         html=html.replace('/*'+anchor+'*/',(HERE/src).read_text(encoding='utf8'))
     return html.replace('PAYLOAD',encode('replay.json.gz'))
 
 if __name__=='__main__':
-    path=Path(sys.argv[1]) if len(sys.argv)>1 else HERE/'Daytona-2026.html'
-    path.write_text(build(),encoding='utf8')
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--broadcast', action='store_true', help='Open on the delayed simulator')
+    parser.add_argument('output', nargs='?', type=Path)
+    args = parser.parse_args()
+    path = args.output or HERE/('STINT-Broadcast-2026.html' if args.broadcast else 'Daytona-2026.html')
+    path.write_text(build(args.broadcast),encoding='utf8')
     print('Built',path,path.stat().st_size,'bytes')

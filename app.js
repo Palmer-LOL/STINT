@@ -36,7 +36,7 @@ const day = (t) =>
   ' ' +
   clock((race.localStart + t) % 86400000) +
   ' ET';
-const flagNames = { GF: 'Green flag', FCY: 'Full course yellow', FF: 'Checkered flag' };
+const flagNames = { GF: 'Green flag', FCY: 'Full course yellow', FF: 'Checkered flag', RED: 'Red flag', UNKNOWN: 'Awaiting flag' };
 const numSort = (a, b) => Number(a.n) - Number(b.n) || a.n.localeCompare(b.n);
 let race,
   view,
@@ -71,34 +71,52 @@ function gapText(a, b) {
   return gap.laps ? (gap.laps < 0 ? '−' : '+') + Math.abs(gap.laps) + 'L' : signed(gap.ms);
 }
 function seek(value) {
-  t = clamp(Math.round(value), 0, race.end);
-  if (t === race.end || (!playing && $('toggle').getAttribute('aria-label') === 'Restart replay'))
-    pause();
-  hoverIndex = -1;
-  render();
+  const time = clamp(Math.round(value), 0, ceiling());
+  if (broadcast) {
+    broadcast.seek(time);
+    bindBroadcast();
+  } else {
+    t = time;
+    hoverIndex = -1;
+    render();
+  }
+  if (!playing || done()) pause();
 }
 function pause() {
   playing = false;
-  $('toggle').innerHTML = icon(t >= race.end ? 'history' : 'play');
-  $('toggle').setAttribute('aria-label', t >= race.end ? 'Restart replay' : 'Play replay');
+  $('toggle').innerHTML = icon(done() ? 'history' : 'play');
+  const action = done() ? 'Restart' : 'Play';
+  $('toggle').setAttribute('aria-label', action + (broadcast ? ' broadcast' : ' replay'));
+  renderBroadcast();
+  saveSession();
 }
 function toggle() {
   if (playing) {
     pause();
     return;
   }
-  if (t >= race.end) seek(0);
+  if (done()) {
+    if (broadcast) {
+      broadcast.position(0);
+      bindBroadcast(true);
+    } else seek(0);
+  }
   playing = true;
   $('toggle').innerHTML = icon('pause');
-  $('toggle').setAttribute('aria-label', 'Pause replay');
+  $('toggle').setAttribute('aria-label', broadcast ? 'Pause broadcast' : 'Pause replay');
+  renderBroadcast();
   lastFrame = performance.now();
 }
 function tick() {
   const now = performance.now();
   if (playing && now - lastFrame >= 125) {
-    const delta = (now - lastFrame) * speed;
-    lastFrame = now;
-    seek(t + delta);
+    // Carry fractional race milliseconds into the next frame.
+    const delta = Math.floor((now - lastFrame) * speed);
+    lastFrame += delta / speed;
+    if (broadcast) {
+      broadcast.advance(delta);
+      bindBroadcast();
+    } else seek(t + delta);
   }
   requestAnimationFrame(tick);
 }
@@ -123,6 +141,7 @@ function choose(n, viaSearch = false) {
   const same = car()?.cls === race.byNum.get(n).cls;
   const old = num;
   num = n;
+  saveSession();
   if (viaSearch && ($('query').value.trim() || group !== 'All')) group = car().cls;
   if (!same || other === n) other = same ? old : null;
   $('searchBox').hidden = true;
@@ -191,15 +210,15 @@ function render() {
     f = view.flag,
     field = view.classes[c.cls],
     dname = s.driver;
-  const pct = (t / race.end) * 100 + '%';
+  renderTimeline();
+  renderBroadcast();
   $('time').textContent = clock(t);
   $('day').textContent = day(t);
   $('cursor').value = t;
   $('cursor').setAttribute('aria-valuetext', clock(t) + ' elapsed');
-  $('progress').style.width = pct;
-  $('knob').style.left = pct;
-  $('status').style.color = { GF: '#61dfad', FCY: '#f3c84f', FF: '#f1f1f1' }[f];
-  $('status').innerHTML = icon('flag') + (t === race.end ? 'Final results' : flagNames[f]);
+  $('status').style.color = { GF: '#61dfad', FCY: '#f3c84f', FF: '#f1f1f1', RED: '#ff8088' }[f] ?? '#c1cad5';
+  const status = broadcast?.buffering ? 'On grid' : t >= race.officialAt ? 'Final results' : flagNames[f];
+  $('status').innerHTML = icon('flag') + status;
   $('wx').innerHTML = view.wx
     ? icon('temp') +
       'Air <b>' +
@@ -209,7 +228,7 @@ function render() {
       '°F</b></span>'
     : '';
   renderRank();
-  const key = [num, s.n, s.who, s.state, s.pos, f, s.seen, s.overall, t === race.end].join();
+  const key = [num, s.n, s.who, s.state, s.pos, f, s.seen, s.overall, t >= race.officialAt].join();
   if (cacheKey !== key) {
     cacheKey = key;
     $('selected').innerHTML =
@@ -556,7 +575,7 @@ function rangeEditor(start, end) {
     <div class="row timebasis"><label for="basis">Time format</label>
     <select id="basis" class="right"><option value="local">Daytona (ET)</option><option value="elapsed" ${!local ? 'selected' : ''}>Race elapsed</option></select></div>
     <div class="rangegrid">${field('fromTime', 'Last watched', start)}${field('toTime', 'Through', end)}</div>
-    <div class="row applyrow"><button type="button" class="text" id="throughNow">Use replay time</button><button class="primary right" type="submit">Apply</button></div>
+    <div class="row applyrow"><button type="button" class="text" id="throughNow">Use ${broadcast ? 'broadcast' : 'replay'} time</button><button class="primary right" type="submit">Apply</button></div>
     <div id="windowError" role="alert"></div></form>`;
 }
 function bindWindowEditor(start, end) {
@@ -576,7 +595,7 @@ function bindWindowEditor(start, end) {
     if (time < 0 && time > -1000) return 0;
     if (time < 0) throw Error('The race began Saturday at 13:40:27 ET.');
     if (time > t)
-      throw Error('The replay has only reached ' + day(t) + ' (' + clock(t) + ' elapsed).');
+      throw Error((broadcast ? 'The broadcast' : 'The replay') + ' has only reached ' + day(t) + ' (' + clock(t) + ' elapsed).');
     return time;
   };
   const dirty = () => {
@@ -973,6 +992,7 @@ function catchUp() {
   }
   $('mark').onclick = () => {
     mark = end;
+    saveSession();
     $('mark').textContent = 'Marked ' + clock(end);
   };
 }
@@ -987,8 +1007,9 @@ function jumps() {
     [82800000, 'Last hour'],
     [85800000, 'Last 10 min'],
     [race.checkered, 'Checkered flag'],
-    [race.end, 'Final results'],
-  ];
+    [race.officialAt, 'Final results'],
+  ].filter(([at]) => at <= ceiling());
+  if (broadcast && !done()) options.push([ceiling(), 'Broadcast now']);
   const pick = (cond) => c.pits.filter(cond);
   const prev = pick((p) => p[0] < t).at(-1),
     next = pick((p) => p[0] > t)[0];
@@ -999,14 +1020,18 @@ function jumps() {
     [next?.[0], 'Next pit in'],
     [swap?.[1], 'Next handover'],
     [yellow?.[1], 'Next restart'],
-  ].filter((p) => p[0] != null);
+  ].filter(([at]) => at != null && at <= ceiling());
   dialog(
     'Jump to race time',
     `<h3>Elapsed time · HH:MM:SS</h3><form class="row" id="go"><input aria-label="Elapsed time" id="dest" type="text" value="${clock(t)}" pattern="[0-9]{1,2}:[0-5][0-9]:[0-5][0-9]" required><button class="primary">Go</button></form>
     <h3>Race milestones</h3><div class="choices">${options.map((x) => jumpButton(...x)).join('')}</div>
-    <h3>#${num} · ${esc(c.team)}</h3><div class="choices">${links.map((x) => jumpButton(...x)).join('')}</div>
+    ${links.length ? `<h3>#${num} · ${esc(c.team)}</h3><div class="choices">${links.map((x) => jumpButton(...x)).join('')}</div>` : ''}
     <h3>Full course yellows</h3>
-    ${race.yellows.map(([a, b]) => `<button class="story" data-t="${a}"><time>${clock(a)}</time>${icon('flag')}<span>Restart at ${clock(b)} · ${short(b - a)} under yellow</span></button>`).join('')}`,
+    ${race.yellows.map(([a, b]) => {
+      const detail = Number.isFinite(b) ? 'Restart at ' + clock(b) + ' · ' + short(b - a) + ' under yellow' :
+        'In progress · ' + short(t - a) + ' under yellow';
+      return `<button class="story" data-t="${a}"><time>${clock(a)}</time>${icon('flag')}<span>${detail}</span></button>`;
+    }).join('') || '<p>No cautions yet.</p>'}`,
   );
   $('go').onsubmit = (e) => {
     e.preventDefault();
@@ -1014,8 +1039,8 @@ function jumps() {
       $('dest')
         .value.split(':')
         .reduce((n, v) => 60 * n + Number(v), 0) * 1000;
-    if (target > race.end) {
-      $('dest').setCustomValidity('Last crossing at ' + clock(race.end));
+    if (target > ceiling()) {
+      $('dest').setCustomValidity((broadcast ? 'Broadcast through ' : 'Last crossing at ') + clock(ceiling()));
       $('dest').reportValidity();
       return;
     }
@@ -1045,10 +1070,13 @@ function about() {
   dialog(
     'About this replay',
     `<h3>2026 Rolex 24 at Daytona</h3>
-  <p>This independent replay uses the <a target="_blank" rel="noreferrer" href="https://imsa.results.alkamelcloud.com/?season=26_2026&amp;evvent=02_Daytona%20International%20Speedway">IMSA / Al Kamel archive</a>. It includes the official grid and results, time cards, pit-stop cards, race control and weather. The car illustrations are stylized. No live connection, tracking or application server is required.</p>
+  <p>This independent replay uses the <a target="_blank" rel="noreferrer" href="https://imsa.results.alkamelcloud.com/?season=26_2026&amp;evvent=02_Daytona%20International%20Speedway">IMSA / Al Kamel archive</a>. It includes the official grid and results, time cards, pit-stop cards, race control and weather. The car illustrations are stylized. The simulator runs offline. It makes no network requests.</p>
+  <h3>Broadcast mode</h3>
+  <p>The simulator delivers events on a delayed clock. Adjust Delay to match your video. Pause freezes the simulator. Seek back to review earlier laps, then choose Back to broadcast. Simulator settings let you change the source time or clear saved preferences. Driver alerts follow one driver across car selections.</p>
+  <p>Broadcast stores your place, selected car, speed, delay, driver selection and marked time locally when storage is available. You can turn saving off. Replay opens the unrestricted archive with its own temporary mark.</p>
   <h3>Watching the race</h3>
-  <p>Choose a car in Standings. The search includes co-drivers. Select Gap in the header to cycle between leader gap, interval and last lap. Use space to play and the arrows to move one minute. Tap the clock for precise jumps. The slider includes all finishing laps.</p>
-  <p>Open Catch up for a recap of the selected car. Custom accepts Saturday or Sunday Daytona time (ET) and elapsed race time. Use 24-hour HH:MM or HH:MM:SS. The end follows the replay clock unless you edit it. Choose Apply to refresh. Click an orange timestamp in the story to jump there. Mark a time there, move forward and choose Mark to recap just that period. The mark lasts until you reload. Playback pauses when the page is hidden.</p>
+  <p>Choose a car in Standings. The search includes co-drivers. Select Gap in the header to cycle between leader gap, interval and last lap. Use space to play and the arrows to move one minute. Tap the clock for precise jumps. The slider covers the available race time.</p>
+  <p>Open Catch up for a recap of the selected car. Custom accepts Saturday or Sunday Daytona time (ET) and elapsed race time. Use 24-hour HH:MM or HH:MM:SS. The end follows the replay clock unless you edit it. Choose Apply to refresh. Click an orange timestamp in the story to jump there. Mark a time there, move forward and choose Mark to recap just that period. Playback pauses when the page is hidden.</p>
   <h3>How the timing works</h3>
   <p>The recap follows every timing-line change, including short shifts during stops. The orange trace shows class position and the red shading marks time off the class lead lap. One extra crossing by a leader is insufficient on its own to classify a car a lap down.</p>
   <h3>Lap recoveries</h3>
@@ -1061,32 +1089,40 @@ function about() {
   );
 }
 function connect() {
-  $('cursor').max = race.end;
-  $('strip').innerHTML = race.yellows
-    .map(
-      ([a, b]) =>
-        `<i style="left:${(100 * a) / race.end}%;width:${(100 * (b - a)) / race.end}%"></i>`,
-    )
-    .join('');
-  $('hours').innerHTML = [0, 4, 8, 12, 16, 20, 24]
-    .map((h) => `<button data-t="${h * 3600000}">${pad(h)}h</button>`)
-    .join('');
+  connectCompanion();
   $('cursor').oninput = (e) => {
     pause();
-    seek(+e.target.value);
+    if (!broadcast) seek(+e.target.value);
+    else {
+      const at = +e.target.value;
+      $('hint').hidden = false;
+      $('hint').textContent = clock(at);
+      $('hint').style.left = clamp(at / (ceiling() || 1) * e.target.clientWidth, 42, e.target.clientWidth - 42) + 'px';
+      $('knob').style.left = 100 * at / (ceiling() || 1) + '%';
+    }
+  };
+  $('cursor').onchange = (e) => {
+    if (broadcast) {
+      $('hint').hidden = true;
+      seek(+e.target.value);
+    }
   };
   $('cursor').onpointermove = (e) => {
     const rect = e.target.getBoundingClientRect(),
       ratio = clamp((e.clientX - rect.left) / rect.width, 0, 1);
     $('hint').hidden = false;
-    $('hint').textContent = clock(ratio * race.end);
+    $('hint').textContent = clock(ratio * ceiling());
     $('hint').style.left = clamp(ratio * rect.width, 42, rect.width - 42) + 'px';
   };
   $('cursor').onpointerleave = $('cursor').onpointerup = () => ($('hint').hidden = true);
   $('toggle').onclick = toggle;
   $('prev').onclick = () => seek(t - 60000);
   $('next').onclick = () => seek(t + 60000);
-  $('rate').onchange = (e) => (speed = +e.target.value);
+  $('rate').onchange = (e) => {
+    speed = +e.target.value;
+    lastFrame = performance.now();
+    saveSession();
+  };
   $('scope').onchange = invalidate;
   $('order').onclick = () => {
     col = (col + 1) % 3;
@@ -1190,13 +1226,11 @@ function connect() {
 async function boot() {
   const bytes = Uint8Array.from(atob($('data').textContent.trim()), (ch) => ch.charCodeAt(0));
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-  race = new Replay(await new Response(stream).json());
-  view = race.board(t);
+  archive = await new Response(stream).json();
   $('app').hidden = false;
   $('loading').hidden = true;
   connect();
-  options();
-  render();
+  useMode(document.documentElement.dataset.start === 'broadcast' || location.hash === '#broadcast', true);
   document.fonts.ready.then(draw);
   requestAnimationFrame(tick);
 }

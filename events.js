@@ -94,10 +94,14 @@ function bucket(map, id, make) {
 }
 
 // A feed owns one session. Its Replay is a mutable view of the delivered
-// prefix. Never advance it beyond the viewing clock. Rewind by replaying a
-// shorter prefix into a new feed, so later corrections cannot leak backwards.
+// prefix. Never advance it beyond the viewing clock. A simulator can retain
+// a short undo log to avoid replaying an entire day for a one-second change.
 class RaceFeed {
-  constructor(session) {
+  #undo;
+  #count = 0;
+
+  constructor(session, undoSize = 0) {
+    this.#undo = new Array(undoSize);
     this.session = idField(session);
     this.seq = 0;
     this.latest = new Map();
@@ -124,11 +128,42 @@ class RaceFeed {
       if (old && e.rev <= old.rev) return false;
       throw new RangeError('Out-of-order delivery sequence');
     }
+    const priorTime = this.replay.end;
     this.advanceTo(e.receivedAt);
+    const changed = !old || e.rev > old.rev;
+    if (this.#undo.length) {
+      this.#undo[this.#count++ % this.#undo.length] = {
+        id, old, e, changed, priorSeq: this.seq, priorTime,
+      };
+    }
     this.seq = e.seq;
-    if (old && e.rev <= old.rev) return false;
+    if (!changed) return false;
     this.latest.set(id, e); // Retain withdrawals to suppress stale resends.
     this.apply(e, old);
+    return true;
+  }
+  // Reverse whole deliveries, including corrections and withdrawals. If the
+  // boundary is outside the retained window leave the view untouched.
+  rewindTo(time) {
+    if (msField(time) > this.replay.end || !this.#undo.length) return false;
+    const changes = [];
+    for (let n = this.#count; n > 0; n--) {
+      if (changes.length === this.#undo.length) return false;
+      const item = this.#undo[(n - 1) % this.#undo.length];
+      if (!item) return false;
+      if (item.e.receivedAt <= time) break;
+      changes.push(item);
+      if (item.priorTime <= time) break;
+    }
+    for (const { e, id, old, changed, priorSeq } of changes) {
+      this.#undo[--this.#count % this.#undo.length] = undefined;
+      this.seq = priorSeq;
+      if (!changed) continue;
+      if (old) this.latest.set(id, old);
+      else this.latest.delete(id);
+      this.apply(old ?? { ...e, data: null }, e);
+    }
+    this.replay.end = time;
     return true;
   }
   apply(e, old) {
@@ -207,6 +242,7 @@ class RaceFeed {
     if (!c) return;
     c.out = car.retirement?.at ?? null;
     c.pits = [];
+    c.handovers = [];
     c.drivers = [];
     c.driverIds = [];
     function driver({ driverId, driver }) {
@@ -228,6 +264,15 @@ class RaceFeed {
       }
       const change = visit['driver.change'];
       const next = change?.at === exit ? driver(change.data) : who;
+      if (who !== next) {
+        c.handovers.push({
+          visit: change.key.visit,
+          at: exit,
+          receivedAt: Math.max(visit['pit.in'].receivedAt, visit['pit.out'].receivedAt, change.receivedAt),
+          from: c.driverIds[who], to: c.driverIds[next],
+          before: c.drivers[who], after: c.drivers[next],
+        });
+      }
       c.pits.push([enter, exit, who, next]);
       who = next;
     }

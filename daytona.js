@@ -1,6 +1,6 @@
 // Offline adapter for the local v1 snapshot produced by import_daytona.py.
 // Only this adapter and the existing viewer need to know the packed layout.
-const { replayControlPhase } = require('./engine.js');
+const daytonaPhase = typeof module === 'undefined' ? replayControlPhase : require('./engine.js').replayControlPhase;
 const daytonaSession = 'daytona-2026-race';
 const flags = { GF: 'green', FCY: 'full-course-yellow', FF: 'checkered' };
 
@@ -44,7 +44,7 @@ function* daytonaEvents(snapshot) {
   });
   snapshot.rc.forEach(([at, text, cars], i) => {
     if (at <= snapshot.end)
-      add('control', { id: String(i) }, { text, cars, phase: replayControlPhase(text) }, at);
+      add('control', { id: String(i) }, { text, cars, phase: daytonaPhase(text) }, at);
   });
   snapshot.weather.forEach(([at, airF, trackF], i) => {
     add('weather', { id: String(i) }, { airF, trackF }, at);
@@ -61,4 +61,4 @@ function* daytonaEvents(snapshot) {
     yield e;
   }
 }
-module.exports = { daytonaEvents, daytonaSession };
+if (typeof module !== 'undefined') module.exports = { daytonaEvents, daytonaSession };

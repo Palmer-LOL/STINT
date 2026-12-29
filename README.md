@@ -35,6 +35,12 @@ Build the viewer and open **Daytona-2026.html** in your browser.
 python3 build.py
 ```
 
+## Follow a delayed broadcast
+
+Run `python3 build.py --broadcast` to build **STINT-Broadcast-2026.html**. Both builds include the original Replay and the delayed Broadcast mode. The broadcast build opens paused on #75 at 01:09:30, 30 seconds behind the simulated feed.
+
+Choose **Driver alerts → Follow driver**, then press play. At the default 10× speed you’ll see a handover in about 24 seconds. Adjust **Delay** to match a video. Standings, stints, weather, lap analysis, race control, alerts and catch-up share the same clock. The [broadcast guide](docs/broadcast.md) covers timing, navigation and local storage. This is an offline simulation.
+
 ## Try the overnight recap
 
 1. Start with **#75** selected. Open **Catch up → Custom**.
@@ -47,7 +53,7 @@ The [replay guide](docs/replay.md) covers the controls, the timing model, the re
 
 ## Timing events and offline simulation
 
-The [event model](docs/events.md) defines how a timing adapter delivers laps, sectors, pit visits, driver changes, flags and corrections. The engine can consume these records one at a time. The HTML viewer still uses the original snapshot.
+The [event model](docs/events.md) defines how a timing adapter delivers laps, sectors, pit visits, driver changes, flags and corrections. The engine can consume these records one at a time. Broadcast runs the adapter inside the browser. Replay reads the full snapshot directly.
 
 With the local snapshot in place, `node simulate.js --speed 60` writes newline-delimited JSON to standard output at one race minute per second. Omit the speed for an unpaced stream. Keep generated timing files private.
 
@@ -57,6 +63,7 @@ Run the synthetic event tests with Node.js 18 or newer. They need no race data.
 
 ```sh
 node test_events.js
+node test_broadcast.js
 ```
 
 The regression suite uses the local snapshot and Node.js 18 or newer. It checks 36,756 lap crossings, 1,525 pit visits and 312 lap gains, including the exact point when the replay has enough evidence to confirm a pass.
@@ -66,7 +73,7 @@ node test.js
 node test_daytona.js
 ```
 
-The second command compares the simulated feed with the replay for all 60 cars at one-minute intervals and at the finish. It verifies the overnight recap before the rest of the race has arrived.
+The second command compares the simulated feed with the replay for all 60 cars at one-minute intervals and at the finish. It verifies the overnight recap before the rest of the race has arrived and repeats the comparison after rewinds.
 
 Optional browser tests use Python Playwright and Chromium. Run them after building the HTML, preferably in a virtual environment.
 
@@ -74,6 +81,8 @@ Optional browser tests use Python Playwright and Chromium. Run them after buildi
 python3 -m pip install playwright
 python3 -m playwright install chromium
 python3 test_ui.py
+python3 build.py --broadcast
+python3 test_broadcast_ui.py
 ```
 
 Set `CHROMIUM` to an existing Chromium executable to use it instead. The tests exercise desktop and phone layouts with networking disabled.

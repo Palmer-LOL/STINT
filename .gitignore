@@ -8,6 +8,7 @@
 *.ndjson.gz
 *.jsonl.gz
 /Daytona-2026.html
+/STINT-Broadcast-*.html
 /dist/
 *.csv
 *.CSV

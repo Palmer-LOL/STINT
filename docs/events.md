@@ -59,7 +59,7 @@ This synthetic report says car 04 crossed the first sector line 31.240 seconds i
 
 `readEvent(object)` checks the version, exact fields, types and time constraints and returns a copy. All integers must be safe JavaScript integers. `ingest` returns true for a new winning revision and false for a duplicate or stale revision. Reusing the current revision with different time or content throws. A new fact with a reused delivery sequence, a decreasing delivery clock or a different session also throws. A fresh delivery of an old fact can advance the clock without changing the standings.
 
-The view is mutable and retains the latest revision of each fact, including withdrawals. An earlier board queried on that view reflects corrections already received. To reconstruct **what was known then**, replay only deliveries through that instant into a fresh feed. Store an ordered event log outside the engine when rewind is needed.
+The view is mutable and retains the latest revision of each fact, including withdrawals. An earlier board queried on that view reflects corrections already received. To reconstruct **what was known then**, replay only deliveries through that instant into a fresh feed. A feed created with an optional undo capacity also supports `rewindTo(time)`. It returns false without changing the projection when the retained history cannot cover the requested time. Store an ordered event log outside the engine when rewind is needed.
 
 ## Event fields
 
@@ -96,4 +96,4 @@ Lap numbers start at 1. Lap times, best times and splits are positive integer mi
 
 `node test_events.js` covers the contract, revisions, delays, pit joins, inference and playback speed with synthetic data. `node test_daytona.js` serializes and delivers 152,599 events, comparing all 60 cars at each minute from the start and once more at the finish. It checks the full recovery histories and the 393 ms between #75’s lap 319 crossing and confirmation by #4.
 
-The existing single-file viewer still loads the snapshot. The simulator exercises the engine separately. Live access, broadcast delay controls, driver alerts and persistent checkpoints are separate work.
+The [broadcast companion](broadcast.md) uses the same event generator inside the single-file viewer. It releases records on a delayed clock and keeps the unrestricted snapshot available in Replay mode. Live access and persistent timing checkpoints are separate work.

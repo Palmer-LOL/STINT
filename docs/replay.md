@@ -1,6 +1,6 @@
 # Replay guide
 
-[STINT](../README.md) runs from a single local HTML file. The times below use the 2026 Rolex 24 at Daytona.
+[STINT](../README.md) runs from a single local HTML file. The steps below use unrestricted Replay mode for the 2026 Rolex 24 at Daytona. See the [broadcast guide](broadcast.md) for the delayed simulator.
 
 ## A quick drive through the data
 
@@ -54,4 +54,4 @@ The reference replay contains 312 lap gains across the four classes, including 1
 | [page.html](../page.html) and [style.css](../style.css) | Define the interface and styles. |
 | [build.py](../build.py) | Embeds the snapshot, scripts, styles, fonts and font notices in one HTML file. |
 
-The viewer holds the full session in memory. The [event model and simulator](events.md) also exercise the engine one delivery at a time. Both paths withhold an on-track recovery until both cars have crossed the timing line. The present build has no live data connection.
+Replay holds the full session in memory. Broadcast uses the [event model and simulator](events.md) to feed the engine one delivery at a time. Both paths withhold an on-track recovery until both cars have crossed the timing line. The present build has no live data connection.

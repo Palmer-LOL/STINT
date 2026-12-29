@@ -135,3 +135,38 @@ assert.equal(gains, 312);
 console.log('OK ·', feed.seq, 'events ·', comparisons, 'car comparisons including finish');
 console.log('OK ·', openStops, 'open stops ·', handovers, 'handovers ·', gains, 'lap gains');
 console.log('OK · #75 overnight timeline and exact 393 ms confirmation boundary');
+
+// The browser's broadcast clock reads the same records without serialization.
+// At every minute deliver another 30 seconds, then go back. Compare the
+// resulting delayed dashboard with both forward-only projections above.
+const { BroadcastSession } = require('./broadcast.js');
+const log = Array.from(daytonaEvents(snapshot));
+const delayed = new BroadcastSession(daytonaSession, log, reference.end, {
+  source: 30000, delay: 30000,
+});
+const forwardChecks = comparisons;
+for (let t = 0; t < reference.end; t += 60000) {
+  const future = Math.min(t + 30000, reference.end);
+  delayed.advance(future - delayed.time);
+  delayed.seek(t);
+  assert.equal(delayed.time, t);
+  compare(delayed.race, t);
+}
+delayed.seek(delayed.limit);
+delayed.advance(reference.end - delayed.time);
+assert.equal(delayed.finished, true);
+compare(delayed.race, reference.end);
+assert.equal(comparisons - forwardChecks, forwardChecks);
+for (const c of delayed.race.cars) {
+  const original = race.byNum.get(c.n);
+  for (const field of ['drivers', 'handovers', 'runs', 'pits', 'laps', 'out', 'finish', 'journal'])
+    assert.deepEqual(c[field], original[field], '#' + c.n + ' ' + field);
+}
+for (const field of ['weather', 'rc', 'flags', 'yellows'])
+  assert.deepEqual(delayed.race[field], race[field]);
+// A long rewind needs a new event projection. Check that no later facts remain.
+delayed.seek(morning);
+const fresh = new BroadcastSession(daytonaSession, log, reference.end, { source: morning });
+for (const field of ['cars', 'weather', 'rc', 'flags', 'yellows'])
+  assert.deepEqual(delayed.race[field], fresh.race[field], field);
+console.log('OK ·', forwardChecks, 'delayed car comparisons after rewinds · full history and fresh restart');

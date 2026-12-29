@@ -8,6 +8,7 @@
 *.ndjson.gz
 *.jsonl.gz
 *.stint-snapshot.json
+*.openwec.json
 /Daytona-2026.html
 /STINT-Broadcast-*.html
 /dist/

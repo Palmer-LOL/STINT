@@ -39,6 +39,10 @@ class Replay {
     this.refreshGrid();
     for (const c of this.cars) this.refreshCar(c);
   }
+  // A race can have driver observations on lap cards without pit-exit times.
+  get usesLapDrivers() {
+    return this.practice || this.driverTiming === 'lap';
+  }
   refreshGrid() {
     for (const c of this.cars)
       c.gridClass = 1 + this.cars.filter((b) => b.cls === c.cls && b.grid < c.grid).length;
@@ -102,7 +106,7 @@ class Replay {
     const box = pit && pit[1] > t;
     const done = t >= this.checkered && last?.[0] >= this.checkered;
     const retired = c.out !== null && t >= c.out;
-    const who = this.practice ? (last?.[2] ?? 0) : pit ? (box ? pit[2] : pit[3]) : 0;
+    const who = this.usesLapDrivers ? (last?.[2] ?? 0) : pit ? (box ? pit[2] : pit[3]) : 0;
     const final = t >= this.officialAt;
     let bestMs = null;
     if (this.practice) {
@@ -126,14 +130,14 @@ class Replay {
       driver: c.drivers[who],
       until,
       stintUntil,
-      stint: Math.max(0, Math.min(stintUntil, run[1]) - run[0]),
+      stint: this.driverTiming === 'lap' ? null : Math.max(0, Math.min(stintUntil, run[1]) - run[0]),
       bestMs,
       official: final,
       adjustment: final ? c.adjustment ?? 0 : 0,
       state: final && c.status === 'dns' ? 'DNS'
         : final && c.status === 'not-running' ? 'Not running'
         : observed !== null ? 'Last recorded'
-        : this.practice ? (n ? (final ? 'Session complete' : 'Last recorded') : 'No timed lap')
+        : this.usesLapDrivers ? (n ? (final ? 'Session complete' : 'Last recorded') : 'No timed lap')
         : retired
         ? 'Retired'
         : done
@@ -523,7 +527,7 @@ class Replay {
       now = this.board(t).ids.get(c.n);
     const changes = c.pits.filter(([a, b, p, q]) => b > start && b <= t && p !== q);
     const times = c.laps.slice(prev.n, now.n).map((l) => l[1]);
-    const drivers = this.practice
+    const drivers = this.usesLapDrivers
       ? c.laps.slice(prev.n, now.n).map((l) => c.drivers[l[2]]).filter((d, i, a) => !i || d !== a[i-1])
       : [prev.driver, ...changes.map((p) => c.drivers[p[3]])];
     return {

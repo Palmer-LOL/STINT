@@ -54,6 +54,17 @@ The [event model](docs/events.md) defines how a timing adapter delivers laps, se
 
 Use `node simulate.js --snapshot dist/daytona-2025-race.json.gz` for 2025. With the original local snapshot in place, `node simulate.js --speed 60` writes newline-delimited JSON to standard output at one race minute per second. Omit the speed for an unpaced stream. Keep generated timing files private.
 
+## Compare OpenWEC with official timing
+
+The [OpenWEC adapter](docs/openwec.md) checks historical classifications against the full Daytona field and can stream a single car’s laps when available. After building the snapshots, run the commands below. Omit `--download` to repeat a comparison from the private cache.
+
+```sh
+node openwec_cli.js --snapshot dist/daytona-2025-race.json.gz --car 75 --download
+node openwec_cli.js --snapshot dist/daytona-2026-race.json.gz --car 75 --download
+```
+
+The comparison reports missing laps separately from mismatches. STINT never uses inferred stints to trigger handover alerts.
+
 ## Tests
 
 Run the synthetic event tests with Node.js 18 or newer. They need no race data.
@@ -61,6 +72,7 @@ Run the synthetic event tests with Node.js 18 or newer. They need no race data.
 ```sh
 node test_events.js
 node test_broadcast.js
+node test_openwec.js
 ```
 
 Run the [multi-session checks](docs/sessions.md#verify-the-imports) to validate the complete catalogue against the source records, simulator and browser.

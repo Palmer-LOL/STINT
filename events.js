@@ -53,7 +53,7 @@ const empty = shape({});
 const driverFields = { driverId: idField, driver: textField };
 const temperature = field(Number.isFinite, 'temperature');
 const eventTypes = {
-  session: [empty, shape({ localStartMs: field((x) => msField(x) < 86400000, 'local time') }, { scoring: oneOf('best-lap') })],
+  session: [empty, shape({ localStartMs: field((x) => msField(x) < 86400000, 'local time') }, { scoring: oneOf('best-lap'), driverTiming: oneOf('lap') })],
   entry: [forCar, shape({
     class: idField, grid: positive, team: textField, model: textField, ...driverFields,
   })],
@@ -147,6 +147,7 @@ class RaceFeed {
       if (e.type === 'session') {
         feed.replay.localStart = e.data.localStartMs;
         feed.replay.practice = e.data.scoring === 'best-lap';
+        feed.replay.driverTiming = e.data.driverTiming;
       } else if (e.type === 'classification') feed.results = e;
       else if (Object.hasOwn(feed.reports, e.type)) feed.reports[e.type].set(e.key.id, e);
       else feed.indexCar(e);
@@ -236,6 +237,8 @@ class RaceFeed {
     if (type === 'session') {
       race.localStart = data?.localStartMs ?? 0;
       race.practice = data?.scoring === 'best-lap';
+      race.driverTiming = data?.driverTiming;
+      race.traces?.clear();
     } else if (type === 'classification') {
       this.results = data && e;
       this.rank();
@@ -257,8 +260,8 @@ class RaceFeed {
         // Only a correction can require replacing an already scored suffix.
         if (key.lap <= c.laps.length) {
           c.laps.length = key.lap - 1;
-          // Drop names seen only on a withdrawn or rewound practice lap.
-          if (race.practice) {
+          // Drop names seen only on a withdrawn or rewound observation.
+          if (race.usesLapDrivers) {
             c.laps.length = 0;
             c.drivers.length = c.driverIds.length = 1;
           }
@@ -361,7 +364,7 @@ class RaceFeed {
     }
     race.refreshCar(c);
     // A late handover can change driver attribution on already scored laps.
-    if (race.practice) c.laps.length = 0;
+    if (race.usesLapDrivers) c.laps.length = 0;
     if (!c.laps.length) this.appendLaps(c, car);
     else for (const lap of c.laps) lap[2] = c.runs[feedEngine.countAt(c.runs, lap[0]) - 1][2];
   }

@@ -10,6 +10,7 @@ function setArchive(data, metadata) {
   if (currentSession !== info.id) throw new Error('Mismatched session metadata');
   sessionKey = 'stint:broadcast:v1:' + currentSession;
   fullReplay = simulator = eventLog = broadcast = null;
+  awayAnchor = returnRecap = null;
   replayMark = broadcastMark = mark = null;
   broadcastSpeed = replaySpeed = speed = 10;
   remembering = canRemember = !isDemo;
@@ -31,6 +32,7 @@ let archive, fullReplay, eventLog, simulator, broadcast = null;
 let remembering = true, canRemember = true, lastSaved = 0;
 let replayMark = null, broadcastMark = null, broadcastCar;
 let replaySpeed = 10, broadcastSpeed = 10;
+let awayAnchor = null, returnRecap = null;
 
 function readSession() {
   try {
@@ -49,7 +51,7 @@ function saveSession(force = true) {
   if (!force && performance.now() - lastSaved < 1000) return;
   try {
     localStorage.setItem(sessionKey, JSON.stringify({
-      session: currentSession, ...broadcast.state(), mark, car: num, speed,
+      session: currentSession, ...broadcast.state(), mark, car: num, speed, awayAnchor, returnRecap,
     }));
     lastSaved = performance.now();
   } catch {
@@ -84,6 +86,8 @@ function openSimulator() {
   } else if (!info.focus) broadcastCar = simulator.race.board(simulator.time).all[0].c.n;
   if (Number.isSafeInteger(saved?.mark) && saved.mark >= 0 && saved.mark <= archive.end)
     broadcastMark = saved.mark;
+  if (saved?.awayAnchor) awayAnchor = saved.awayAnchor;
+  if (saved?.returnRecap && Array.isArray(saved.returnRecap.visits)) returnRecap = saved.returnRecap;
   if ([...$('rate').options].some((x) => +x.value === saved?.speed)) broadcastSpeed = saved.speed;
 }
 function useMode(on, initial = false) {
@@ -140,6 +144,7 @@ function useMode(on, initial = false) {
   options();
   pause();
   invalidate();
+  if (on && awayAnchor) awayDialog(awayAnchor);
 }
 function clearOldView() {
   // A hidden table, tooltip or closed dialog can still contain future text.
@@ -304,6 +309,7 @@ function simulatorDialog() {
       <p>Set the source clock for a rehearsal. This can move past your current broadcast. Use HH:MM:SS with optional milliseconds. Your ${broadcast.delay / 1000}s delay still applies.</p>
       <div class="row"><button class="primary right" type="submit">Set feed time</button></div>
     </form>
+    ${awaySettings()}
     <div class="sessionPrefs" ${drillCar ? '' : 'hidden'}>
       <b>Connection recovery</b>
       <p class="settingsNote">Interrupt #${esc(drillCar ?? '')}’s first handover in a separate simulation with your ${broadcast.delay / 1000}s delay. Your broadcast stays paused here.</p>
@@ -319,6 +325,7 @@ function simulatorDialog() {
       <button id="forget" class="text">Clear saved session</button>
     </div>`}`);
   $('testDrop').onclick = recoveryDialog;
+  bindAwaySettings();
   const input = $('sourceTime');
   $('gridStart').onclick = () => { input.value = '00:00:00'; input.setCustomValidity(''); };
   $('practiceStart').onclick = () => { input.value = clock(rehearsal.source); input.setCustomValidity(''); };
@@ -334,6 +341,7 @@ function simulatorDialog() {
     const [, h, m, s, frac = ''] = match;
     const at = (+h * 3600 + +m * 60 + +s) * 1000 + Number(frac.padEnd(3, '0'));
     $('dialog').close();
+    returnRecap = null;
     broadcast.position(at);
     bindBroadcast(true);
   };
@@ -347,6 +355,7 @@ function simulatorDialog() {
       'Saving is off. Only this preference is kept on this device.';
     $('remember').checked = remembering;
     $('remember').disabled = !canRemember;
+    if ($('stepAway')) $('stepAway').disabled = !remembering || !canRemember;
   };
   const remember = (enabled) => {
     remembering = enabled;
@@ -360,6 +369,7 @@ function simulatorDialog() {
   $('forget').onclick = () => {
     remember(false);
     mark = broadcastMark = null;
+    awayAnchor = returnRecap = null;
     broadcast.unfollow();
     renderBroadcast();
     if (canRemember) $('memoryStatus').textContent = 'Saved session cleared. Driver alerts and saving are off. The mark was removed.';

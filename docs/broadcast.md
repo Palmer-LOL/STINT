@@ -14,6 +14,20 @@ The [combined viewer](sessions.md) supports all eleven sessions. Choose **Sessio
 
 To repeat the exercise, choose **Simulator → Practice · 01:10:00 → Set feed time**. On small screens the sliders icon opens Simulator settings. **Start at grid** sets the source clock to zero. With a positive delay the grid stays visible until the start reaches the broadcast.
 
+## Step away overnight
+
+Choose **Simulator → Try 8 hours** for a quick rehearsal, or open the [fictional overnight demo](https://palmer-lol.github.io/STINT/#overnight). Choose **Test missing history** to drop a delivery. The dashboard stays at the saved point and the alert queue stays intact. Choose **Retry full feed** to recover the entire interval.
+
+To leave the downloaded broadcast running on the device clock, start at the current delayed broadcast. If you rewound, choose **Back to broadcast** first.
+
+1. Select a car and optionally set a watch in **Driver alerts**. Open **Simulator** and leave **Remember this broadcast on this device** enabled.
+2. Choose **1×** for real time, **60×** for an hour per minute or **900×** for eight hours in 32 seconds. Choose **Step away**. Once the saved time appears, you can close the file.
+3. Reopen the same file in the same browser profile. The dashboard shows your departure point. You can see how much broadcast time has elapsed without seeing the new standings. **Keep my place** cancels the break.
+4. Choose **Catch up**. STINT checks the missing deliveries, marks your departure time and opens a recap through the current delayed broadcast or the finish. Expand missed alerts to inspect each handover. An alert already open at departure stays in the queue. New alerts from the break appear only in the recap.
+5. Choose **Revisit** to rewind to your mark, then **Back to broadcast** to return. **Catch up → Mark** reopens that recap while you are still at the return time. Once playback resumes, **Mark** covers the longer interval.
+
+The [simulated source](../away.js) uses the archived delivery schedule and elapsed device time. Closing or suspending the viewer needs no background process. On return, the simulator reconstructs the deliveries through the delayed cutoff. Changing the device clock can change the interval. A time earlier than departure or a mismatch with the saved history blocks catch-up. The public demo keeps no saved state and offers only the instant rehearsal.
+
 ## Rehearse a feed drop
 
 1. Choose **Simulator → Test feed drop**. This starts a separate run following the starting driver of #75. It uses your delay and pauses your regular broadcast without moving your mark or changing your watch. The exercise can reveal the first handover.
@@ -34,7 +48,8 @@ The latest available race time is the simulated source time minus the delay, bou
 
 | Control | Behavior in Broadcast |
 | --- | --- |
-| Pause, open a dialog or hide the page | Freeze the simulator and the viewed time. Press play to resume. |
+| Pause, open a dialog or hide the page | Freeze ordinary playback. Press play to resume. |
+| Step away | Hold the screen at departure while the simulated source advances independently. |
 | Rewind, select a lap or choose a timestamp | Review an earlier point. The source clock holds while playback catches up. |
 | Back to broadcast | Return to the latest delayed time. |
 | Delay | At the broadcast, follow the new delayed time. While reviewing, keep the earlier position unless the new delay moves the limit behind it. |
@@ -64,7 +79,7 @@ The offline simulator publishes complete groups of deliveries with equal arrival
 
 `BroadcastSession.recover()` builds a separate reader. The simulator supplies the session, source clock, delayed cutoff, last expected offset and ordered packets. The reader accepts exact repeats of the saved boundary packet and packets already received in the batch. Missing offsets, conflicting duplicates, an incomplete tail or a mismatched session prevent the new view from replacing the old one. On success it queues newly confirmed visits once per driver watch and retains pending alerts. Earlier history is needed only for an explicit rewind past the snapshot.
 
-The drill holds its serialized snapshot in memory. Ordinary page reloads still use the small saved preferences and the bundled archive. No timing snapshots go into browser storage. A live adapter would need a reliable way to identify complete boundaries and request all missing deliveries. Real connection behavior and any storage or retention terms remain untested.
+The drill holds its serialized snapshot in memory. Ordinary page reloads still use the small saved preferences and the bundled archive. **Step away** also saves the device time, speed, delivery count and departure position. After catch-up the saved recap uses the interval, watch and missed visit IDs. No timing snapshots go into browser storage. A live adapter would need a reliable way to identify complete boundaries and request all missing deliveries. Real connection behavior and any storage or retention terms remain untested.
 
 ## How to verify the delay
 

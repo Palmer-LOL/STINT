@@ -6,7 +6,7 @@ Your car was second in class when you went to bed. It’s still second when you 
 
 STINT turns lap times, pit stops and race control messages into a recap for the car and time window you choose. Select a timestamp to revisit a driver change or see where a gap started to close.
 
-**[Try the interactive demo](https://palmer-lol.github.io/STINT/)** · **[Open #75’s three-hour recap](https://palmer-lol.github.io/STINT/#catch-up)**
+**[Try the interactive demo](https://palmer-lol.github.io/STINT/)** · **[Open #75’s three-hour recap](https://palmer-lol.github.io/STINT/#catch-up)** · **[Skip ahead eight hours](https://palmer-lol.github.io/STINT/#overnight)**
 
 The demo starts 11 hours and 24 minutes into the fictional race shown below. Press **Play** to follow Maya Hart in #75 or switch to **Replay** to explore all 24 hours. Your browser generates all 56 cars and their timing. Reload to start over.
 
@@ -33,6 +33,7 @@ In this fictional race, the **[Broadcast dashboard](docs/screenshots/dashboard.p
 - **[Broadcast](docs/broadcast.md)** simulates a timing feed. Set the delay to match your own video. The standings, flags, pit stops, alerts and recap only show what’s happened up to that point.
 - **[Replay](docs/replay.md)** opens the full session. Compare lap times and sectors, inspect stints or jump to a restart. This mode can reveal later events.
 - **Catch up** covers a custom interval or the time since you chose **Mark this time**. Broadcast can save your mark, car, driver, delay and playback position locally for each session. Saving is optional.
+- **[Step away](docs/broadcast.md#step-away-overnight)** lets the simulated feed advance while the offline viewer is closed. Return to your saved position, then catch up through the delayed broadcast. Missed alerts appear together in the recap.
 - **Driver alerts** let you follow someone on the starting grid before their first stint, or choose **Every driver change** on a car. Alerts wait for a confirmed change at pit exit, even when you’re watching another entry.
 
 The [catalogue](docs/sessions.md) covers **11 Daytona sessions**. The 2025 and 2026 Rolex 24 replays include the full field, driver alerts and simulated outages. The 2025 Roar adds seven WeatherTech tests scored by best lap and two VP Racing SportsCar Challenge races.
@@ -58,7 +59,7 @@ If live access is unavailable, we’ll continue testing with archived races. [Op
 
 Run `python3 build.py --demo` and open `dist/demo/index.html`. The [race generator](demo.js) recreates the same laps and pit stops on every visit. The demo keeps your changes in memory and starts fresh on reload.
 
-Every push to `main` runs [Deploy STINT demo](https://github.com/Palmer-LOL/STINT/actions/workflows/deploy-demo.yml). It builds the fictional race and tests the dashboard and catch-up view at desktop and phone widths. Only the tested `index.html` goes to GitHub Pages. If the build or tests fail, the previous demo stays online. To redeploy without a code change, choose **Run workflow** on `main`.
+Every push to `main` runs [Deploy STINT demo](https://github.com/Palmer-LOL/STINT/actions/workflows/deploy-demo.yml). It builds the fictional race and tests the dashboard, catch-up and overnight recovery at desktop and phone widths. Only the tested `index.html` goes to GitHub Pages. If the build or tests fail, the previous demo stays online. To redeploy without a code change, choose **Run workflow** on `main`.
 
 </details>
 
@@ -86,6 +87,10 @@ To repeat the import offline, replace `--download` with `--verify`. If you alrea
 Try **Simulator → Test feed drop** to rehearse a disconnect during a handover without changing your saved broadcast.
 
 ### Try the overnight recap
+
+In the [eight-hour demo](https://palmer-lol.github.io/STINT/#overnight), choose **Catch up**. See what happened between 11:24 and 19:24 elapsed, even though Maya Hart is driving #75 at both ends. To simulate a gap first, choose **Test missing history** and then **Retry full feed**. The dashboard waits for the complete interval.
+
+In a downloaded broadcast, use **Simulator → Step away** to [close the viewer and return later](docs/broadcast.md#step-away-overnight). For a longer look at the historical race, try this example.
 
 1. In the 2026 race, select **#75**, switch to **Replay** and choose **Jump to → Last hour**.
 2. Open **Catch up → Custom**. In **Daytona (ET)**, set **Last watched** to Saturday **14:10** and **Through** to Sunday **08:10**. Choose **Apply**.
@@ -141,10 +146,11 @@ node test_events.js
 node test_broadcast.js
 node test_sync.js
 node test_roster.js
+node test_away.js
 node test_openwec.js
 ```
 
-With Python Playwright and Chromium installed, run `python3 test_demo_ui.py` to check both demo links, playback, recap timestamps and reset at desktop and phone widths. By default the test builds a temporary demo without race files. To check the exact page that will ship, run `python3 test_demo_ui.py dist/demo/index.html` after building the demo.
+With Python Playwright and Chromium installed, run `python3 test_demo_ui.py` to check the demo links, playback, recap timestamps, recovery and reset at desktop and phone widths. By default the test builds a temporary demo without race files. To check the exact page that will ship, run `python3 test_demo_ui.py dist/demo/index.html` after building the demo.
 
 <details>
 <summary>Run the Daytona regression and browser tests</summary>
@@ -168,7 +174,7 @@ python3 test_ui.py
 python3 test_broadcast_ui.py
 ```
 
-For all 11 sessions, run the [import, simulator and browser checks](docs/sessions.md#verify-the-imports).
+For all 11 sessions, run the [import, simulator and browser checks](docs/sessions.md#verify-the-imports). With both broadcast files built, run `node test_away.js dist/daytona-*.json.gz` and `python3 test_away_ui.py` to compare both races with uninterrupted viewing and test returning from a closed tab.
 
 </details>
 

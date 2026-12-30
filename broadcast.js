@@ -271,6 +271,14 @@ class BroadcastSession {
     this.#pending = [];
   }
   dismiss() { this.#pending.shift(); }
+  // Include only new alerts in a return recap. Preserve any notification
+  // the viewer had left open and keep the deduplication history intact.
+  summarizeNotices(alreadyPending) {
+    const keep = new Set(alreadyPending);
+    const visits = this.#pending.filter(a => !keep.has(a.visit)).map(a => a.visit);
+    this.#pending = this.#pending.filter(a => keep.has(a.visit));
+    return visits;
+  }
   #alerts(notify) {
     if (!this.watch) return;
     const { car, id } = this.watch;

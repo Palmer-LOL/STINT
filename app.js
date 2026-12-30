@@ -1027,6 +1027,7 @@ function catchUp() {
     ${summaryRange === -2 ? rangeEditor(start, end) : ''}
     <div id="recap">
     <div id="dates">${day(start)} → ${day(end)}</div>
+    ${returnPanel(c, snap)}
     ${result}
     ${race.practice ? practice : now.state === 'DNS' ? '' : `
     <div class="boxes">${box('Class pos.', 'P' + prev.pos + ' → P' + now.pos)}${box('Pit entries', stops)}${box('Under FCY', short(yellow))}</div>
@@ -1137,7 +1138,8 @@ function about() {
     isDemo ? 'About the demo' : 'About this replay',
     `${timingSource()}
   <h3>Broadcast mode</h3>
-  <p>The simulator delivers events on a delayed clock. Adjust Delay to match your video. Pause freezes the simulator. Seek back to review earlier laps, then choose Back to broadcast. Simulator settings let you change the source time. In sessions with confirmed handovers, driver alerts follow one driver across car selections.</p>
+  <p>Adjust Delay to match your video. Pause freezes ordinary playback. Seek back to review earlier laps, then choose Back to broadcast. Driver alerts can follow one driver or every confirmed change on a car.</p>
+  <p>Use Simulator → Try 8 hours to rehearse an overnight break. ${isDemo ? '' : 'With saving enabled, Step away keeps the simulated feed on the device clock even if you close the file. Reopen it in the same browser to catch up. '}Your dashboard stays at the saved time until you choose Catch up.</p>
   <p>${isDemo ? 'Changes last until you reload the page. Choose Reset demo in Simulator settings to return to the starting view.' :
     'Broadcast stores your place, selected car, speed, delay, driver selection and marked time locally when storage is available. You can turn saving off. Replay opens the unrestricted archive with its own temporary mark.'}</p>
   <h3>Watching the race</h3>
@@ -1214,6 +1216,7 @@ function connect() {
     const rect = e.currentTarget.getBoundingClientRect();
     if (
       e.target === $('dialog') &&
+      !$('close').disabled &&
       (e.clientX < rect.left ||
         e.clientX > rect.right ||
         e.clientY < rect.top ||
@@ -1338,10 +1341,13 @@ async function boot() {
   connect();
   select.onchange = () => loadSession(select.selectedIndex, Boolean(broadcast))
     .then(() => updateFragment(Boolean(broadcast))).catch(failed);
-  await loadSession(Math.max(0, entries.findIndex((e) => e.id === id)),
+  const index = !isDemo && !requested && entries.length > 1 ? lastAwaySession(entries) :
+    Math.max(0, entries.findIndex((e) => e.id === id));
+  await loadSession(index,
     requested === 'broadcast' || (requested !== 'replay' && document.documentElement.dataset.start === 'broadcast'));
-  if (isDemo && requested === 'catch-up') {
-    catchUp();
+  if (isDemo && ['catch-up', 'overnight'].includes(requested)) {
+    if (requested === 'overnight') rehearseOvernight();
+    else catchUp();
     $('dialog').addEventListener('close', () => {
       try { history.replaceState(null, '', location.href.split('#')[0]); } catch { location.hash = ''; }
     }, { once: true });

@@ -89,6 +89,31 @@ def check(browser, url, width):
     click("#saveWatch")
     assert "All changes" in text("#follow") and not page.is_visible("#driverNotice")
     assert not errors, errors
+    # Start the same interval at either screen width. Failed recovery must
+    # not expose even a partial dashboard, an alert or a recap.
+    page.goto(url + "#overnight")
+    page.reload()  # A fragment-only navigation keeps the running dashboard.
+    page.wait_for_selector("#awayDialog")
+    assert text("#time") == "11:24:00" and text("#awayTime") == "08:00:00"
+    click("#tryGap")
+    expect(page.locator("#awayStatus")).to_contain_text("History incomplete", timeout=30000)
+    assert text("#time") == "11:24:00" and not page.is_visible("#driverNotice")
+    assert not page.is_visible("#returnPanel")
+    click("#catchReturn")
+    page.wait_for_selector("#returnPanel", timeout=30000)
+    assert text("#time") == "19:24:00"
+    assert "245 laps" in text("#returnPanel") and "7 driver changes" in text("#returnPanel")
+    assert "Maya Hart was back in the car" in text("#returnPanel")
+    assert "4 missed alerts" in text("#missedAlerts")
+    click("#missedAlerts summary")
+    assert page.locator("#missedAlerts [data-t]").count() == 4
+    assert page.evaluate("!playing && !broadcast.notice && mark === 41040000 && localStorage.length === 0")
+    assert page.locator("#dialog").evaluate("el => el.scrollWidth <= el.clientWidth")
+    click("#returnPanel > [data-t]")
+    assert text("#time") == "11:24:00"
+    click("#returnNow")
+    assert text("#time") == "19:24:00" and not page.is_visible("#driverNotice")
+    assert not errors, errors
     ctx.close()
     print("PASS fictional demo", width, flush=True)
 

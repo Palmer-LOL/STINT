@@ -58,7 +58,7 @@ def build(broadcast=False, snapshots=None, *, demo=False):
     html=html.replace('START_MODE','broadcast' if broadcast or demo else 'replay')
     resources = [('CSS','style.css'), ('ENGINE','engine.js'), ('EVENTS','events.js'),
                  ('DAYTONA','daytona.js'), ('BROADCAST','broadcast.js'), ('RECOVERY','recovery.js'), ('CAR','car.js'),
-                 ('COMPANION','companion.js'), ('APP','app.js')]
+                 ('AWAY','away.js'), ('COMPANION','companion.js'), ('RETURN','return.js'), ('APP','app.js')]
     for anchor,src in resources:
         html=html.replace('/*'+anchor+'*/',(HERE/src).read_text(encoding='utf8'))
     if demo:

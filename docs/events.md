@@ -69,7 +69,7 @@ Every row uses the envelope above. The table lists the exact members of the `key
 | Type | Key | Data | Meaning |
 | --- | --- | --- | --- |
 | `session` | `{}` | `localStartMs`, optional `scoring` and `driverTiming` | Local milliseconds since midnight at session start, 0–86,399,999. Send at time zero. Omit scoring for races. Use `best-lap` for practice. Set `driverTiming` to `lap` for drivers observed on lap cards without confirmed handover times. |
-| `entry` | `car` | `class`, `grid`, `team`, `model`, `driverId`, `driver` | Grid and starting driver at race time zero. Practice uses a neutral order and a placeholder driver until a lap arrives. Overall grid position starts at 1. The other fields are strings. |
+| `entry` | `car` | `class`, `grid`, `team`, `model`, `driverId`, `driver`, optional `roster` | Grid and starting driver at race time zero. Practice uses a neutral order and a placeholder driver until a lap arrives. Overall grid position starts at 1. The other fields are strings. |
 | `lap` | `car`, `lap` | `lapMs`, `inPit`, optional `driverId` and `driver` together | Completed lap. Lap cards can identify who drove the lap. This observation cannot trigger a handover alert. `inPit` is true or false for a timing line crossing in pit lane, or null when unknown. |
 | `sector` | `car`, `lap`, `sector` | `splitMs` | Sector line crossing and individual split duration. The current replay supports sectors 1–3. |
 | `pit.in` | `car`, `visit` | `{}` | Start an open visit. |
@@ -104,6 +104,12 @@ Only first reports matching the car, visit and exit time can complete a buffered
 `RaceFeed.restore(session, snapshot, undoSize)` checks the envelope and facts, reconstructs the indexes and builds each car once. Derived states such as an open pit exit are recomputed. The restored undo window starts at the snapshot time. Snapshots grow with race history and contain private timing data. Use a trusted local snapshot for this simulator.
 
 The [connection rehearsal](broadcast.md#how-recovery-works) adds a contiguous delivery offset and alert state outside the provider-independent event format.
+
+## Pre-race driver list
+
+An entry may supply a `roster` array of `{ driverId, driver }` objects with unique IDs scoped to that car. Reuse the IDs on handovers. Only a declared pre-race list belongs here. Keep all entries, including drivers who never start a stint. Avoid deriving IDs from future driving order. The Daytona importer takes names from the starting grid. Older snapshots without this field still work.
+
+`BroadcastSession.driversFor(car)` merges declared and observed names for the selector. The timed projection keeps its own list of drivers who have actually appeared. Use `follow(car, id)` for a driver, `follow(car, null)` for every confirmed change on one car, and `unfollow()` to clear the watch.
 
 ## Driver observations in a race
 

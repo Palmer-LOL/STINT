@@ -33,7 +33,7 @@ In this fictional race, the **[Broadcast dashboard](docs/screenshots/dashboard.p
 - **[Broadcast](docs/broadcast.md)** simulates a timing feed. Set the delay to match your own video. The standings, flags, pit stops, alerts and recap only show what’s happened up to that point.
 - **[Replay](docs/replay.md)** opens the full session. Compare lap times and sectors, inspect stints or jump to a restart. This mode can reveal later events.
 - **Catch up** covers a custom interval or the time since you chose **Mark this time**. Broadcast can save your mark, car, driver, delay and playback position locally for each session. Saving is optional.
-- **Driver alerts** appear on screen when your driver takes over or hands off the car, even while you’re watching another entry. STINT waits for a confirmed change at pit exit.
+- **Driver alerts** let you follow someone on the starting grid before their first stint, or choose **Every driver change** on a car. Alerts wait for a confirmed change at pit exit, even when you’re watching another entry.
 
 The [catalogue](docs/sessions.md) covers **11 Daytona sessions**. The 2025 and 2026 Rolex 24 replays include the full field, driver alerts and simulated outages. The 2025 Roar adds seven WeatherTech tests scored by best lap and two VP Racing SportsCar Challenge races.
 
@@ -140,6 +140,7 @@ The synthetic checks need Node.js 18 or newer and run without race data.
 node test_events.js
 node test_broadcast.js
 node test_sync.js
+node test_roster.js
 node test_openwec.js
 ```
 

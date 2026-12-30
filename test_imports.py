@@ -65,6 +65,9 @@ def check_archive(key, src, dist):
         for r in records(src / 'grid.csv'):
             c = cars[r['NUMBER']]
             assert (c['grid'], c['drivers'][0]) == (int(r['POSITION']), r['STARTING_DRIVER'])
+            if 'stops.json' in spec['files']:
+                expected = {v for k, v in r.items() if k.startswith('DRIVER_') and v}
+                assert c['roster'] == sorted(expected | {r['STARTING_DRIVER']})
     for r in records(src / 'lap.csv'):
         c = cars[r['NUMBER']]
         lap = c['laps'][int(r['LAP_NUMBER']) - 1]

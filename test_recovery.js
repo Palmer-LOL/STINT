@@ -159,18 +159,19 @@ console.log('PASS · %d events, %d handovers, %d watched-driver alerts, %d car c
   resumed.offset, swaps.length, actual.length, samples);
 
 // Exercise every cut individually with the car's entry and pit channel.
-// Original sequence numbers stay sparse. A driver can be followed on arrival
-// only if the viewer has already seen them on this car.
-let outgoing = 0, incoming = 0;
+// Original sequence numbers stay sparse. An old archive may lack a grid
+// roster, while a new one supports first-stint and whole-car watches.
+let outgoing = 0, incoming = 0, wholeCar = 0, firstStints = 0;
 for (const c of reference.race.cars) {
   const visits = log.filter((e) => e.type === 'session' || (e.key.car === c.n &&
     ['entry', 'pit.in', 'pit.out', 'driver.change'].includes(e.type)));
-  const known = new Set([c.driverIds[0]]);
+  const known = new Set([c.driverIds[0], ...c.roster.map(d => d.driverId)]);
+  const seen = new Set([c.driverIds[0]]);
   let previous = 0;
   for (const change of c.handovers) {
     const split = handoverCut(visits, c.n, change.visit);
     const offset = Math.min([0, 1, 30000, 120000][outgoing % 4], split.at - previous - 1);
-    for (const id of [change.from, change.to].filter((x) => known.has(x))) {
+    for (const id of [change.from, change.to, null].filter(x => x === null || known.has(x))) {
       const state = { source: split.at - 1, delay: offset };
       const viewer = new BroadcastSession(session, visits, end, state);
       viewer.follow(c.n, id);
@@ -182,18 +183,24 @@ for (const c of reference.race.cars) {
       assert.equal(result.time, change.at);
       assert.equal(result.noticeCount, 1);
       assert.deepEqual(result.notice, { ...change, car: c.n, incoming: change.to === id });
-      if (result.notice.incoming) incoming++;
-      else outgoing++;
+      if (id === null) wholeCar++;
+      else if (result.notice.incoming) {
+        incoming++;
+        if (!seen.has(id)) firstStints++;
+      } else outgoing++;
       result.dismiss();
       result.seek(change.at - 1);
       result.advance(1);
       assert.equal(result.notice, null);
     }
     known.add(change.to);
+    seen.add(change.to);
     previous = change.at;
   }
 }
 assert.equal(outgoing, swaps.length);
+assert.equal(wholeCar, swaps.length);
 const firstAppearances = reference.race.cars.reduce((n, c) => n + c.driverIds.length - 1, 0);
-assert.equal(incoming, swaps.length - firstAppearances);
-console.log('PASS · individual pit streams, %d outgoing and %d returning driver watches', outgoing, incoming);
+assert.equal(incoming - firstStints, swaps.length - firstAppearances);
+if (reference.race.cars.every(c => c.roster.length)) assert.equal(firstStints, firstAppearances);
+console.log('PASS · %d outgoing, %d incoming (%d first stints), %d car watches', outgoing, incoming, firstStints, wholeCar);

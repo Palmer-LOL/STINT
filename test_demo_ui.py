@@ -66,6 +66,29 @@ def check(browser, url, width):
     page.wait_for_selector("#rank .entrant")
     assert text("#time") == "11:24:00" and "Maya Hart" in text("#selected")
     assert not page.is_visible("#dialog") and not errors, errors
+    click("#setup")
+    click("#gridStart")
+    click("#configure .primary")
+    click("#follow")
+    assert page.locator("#watchDriver option").all_text_contents() == [
+        "Every driver change", "Ella Kim", "Luca Reed", "Maya Hart", "Sam Blake"]
+    page.select_option("#watchDriver", label="Ella Kim")
+    click("#saveWatch")
+    assert "Ella Kim" in text("#follow") and "Ella Kim" not in text("#selected")
+    click("#setup")
+    page.fill("#sourceTime", "00:59:47.654")
+    click("#configure .primary")
+    assert not page.is_visible("#driverNotice")
+    click("#delayButton")
+    page.fill("#secondsDelay", "29.999")
+    click("#sync .primary")
+    assert "Ella Kim took over #75 from Luca Reed" in text("#announcement")
+    click("#dismiss")
+    click("#follow")
+    page.select_option("#watchDriver", value="")
+    click("#saveWatch")
+    assert "All changes" in text("#follow") and not page.is_visible("#driverNotice")
+    assert not errors, errors
     ctx.close()
     print("PASS fictional demo", width, flush=True)
 

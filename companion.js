@@ -58,6 +58,13 @@ function saveSession(force = true) {
 }
 function openSimulator() {
   const saved = isDemo ? null : readSession();
+  // Migrate a saved watch from archives that used only lap-card indexes.
+  const watch = saved?.watch;
+  if (typeof watch?.id === 'string') {
+    const c = archive.cars.find(c => c.n === watch.car);
+    const i = c?.drivers.findIndex((_, n) => watch.id === c.n + ':' + n);
+    if (c?.roster && i >= 0) watch.id = daytonaDriver(c, c.drivers[i]).driverId;
+  }
   eventLog = Array.from(daytonaEvents(archive));
   const start = (state) => new BroadcastSession(currentSession, eventLog, archive.end, state);
   try {
@@ -162,8 +169,8 @@ function done() {
 function watchedDriver() {
   const w = broadcast?.watch;
   if (!w) return null;
-  const c = race.byNum.get(w.car);
-  return c?.drivers[c.driverIds.indexOf(w.id)] ?? null;
+  if (w.id === null) return 'All changes';
+  return race.byNum.has(w.car) ? broadcast.driversFor(w.car).get(w.id) : null;
 }
 function renderBroadcast() {
   $('driverNotice').hidden = !broadcast?.notice;
@@ -417,25 +424,37 @@ function driverDialog() {
   const c = car();
   const w = broadcast.watch;
   const name = watchedDriver();
+  const choices = [...broadcast.driversFor(num)].sort((a, b) => a[1].localeCompare(b[1]));
+  const current = w?.car === num ? w.id : c.driverIds[selected.who];
   dialog('Driver alerts', `
     ${w ? `<p>Following <b>${name ? esc(name) + ' · ' : ''}#${esc(w.car)}</b></p>` : ''}
     <form id="watchForm" class="syncForm">
-      <label for="watchDriver">Follow a driver on #${esc(num)}</label>
-      <select id="watchDriver">${c.drivers.map((name, i) =>
-        `<option value="${esc(c.driverIds[i])}" ${(w?.car === num ? c.driverIds[i] === w.id : i === selected.who) ? 'selected' : ''}>${esc(name)}</option>`
-      ).join('')}</select>
-      <p>Get an on-screen alert when this driver takes over or hands off the car, even while you’re watching another car. Only drivers already seen on the broadcast appear here.</p>
+      <label for="watchDriver">Follow a driver or every change on #${esc(num)}</label>
+      <select id="watchDriver">
+        <option value="" ${current === null ? 'selected' : ''}>Every driver change</option>
+        ${choices.map(([id, driver]) => {
+          const duplicate = choices.some(([other, d]) => driver === d && other !== id);
+          const label = duplicate ? driver + ' · ' + id : driver;
+          return `<option value="${esc(id)}" ${current === id ? 'selected' : ''}>${esc(label)}</option>`;
+        }).join('')}
+      </select>
+      <p>${c.roster.length ? 'The entry list is alphabetical. Listed drivers may never take a stint.' :
+        'No pre-race list is available. Choose a driver already seen or follow every change.'}</p>
+      <p>Alerts appear after a confirmed handover, even while you’re watching another car. Following a driver covers both the start and end of their stint.</p>
       <div class="row">${w ? '<button type="button" id="unfollow" class="text">Stop following</button>' : ''}
-      <button type="submit" class="primary right">Follow driver</button></div>
+      <button id="saveWatch" type="submit" class="primary right">Follow driver</button></div>
     </form>`);
   function apply() {
     $('dialog').close();
     renderBroadcast();
     saveSession();
   }
+  const select = $('watchDriver');
+  select.onchange = () => { $('saveWatch').textContent = select.value ? 'Follow driver' : 'Follow car'; };
+  select.onchange();
   $('watchForm').onsubmit = (e) => {
     e.preventDefault();
-    broadcast.follow(num, $('watchDriver').value);
+    broadcast.follow(num, select.value || null);
     apply();
   };
   if (w) $('unfollow').onclick = () => { broadcast.unfollow(); apply(); };

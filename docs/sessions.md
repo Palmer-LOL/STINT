@@ -42,6 +42,8 @@ For a completely offline import, put the files named in the catalogue under `raw
 
 The actual start is the local crossing clock minus elapsed time, modulo one day. Each card must agree within one millisecond. The date and Eastern time zone anchor UTC weather samples. Elapsed timing continues through midnight and the checkered flag. The replay publishes results at the later of the final crossing and final flag. This is a simulated publication time.
 
+For either Rolex 24, the importer reads the declared drivers from the grid’s `DRIVER_1` through `DRIVER_6` columns and includes the starter. STINT sorts this list separately from the lap and pit history. Existing snapshots still support every-change alerts. Reimport to select a driver before their first stint.
+
 For endurance races, STINT merges all stop cards by the exact car number, orders the visits, checks lap drivers against pit exits and records only confirmed changes. In 2025, the results summary totals 1,628 stops. The detailed cards have 1,622 timed visits. The replay records 12 additional terminal entries without exits. STINT shows 1,634 **pit visits** because it counts entries. It leaves those 12 visits open. The last confirmed observation bounds the final stint estimate for a car with no known finish or retirement time.
 
 The VP races use the replay archive’s pit entry and exit loops. The WeatherTech tests use its flag transitions at one-second resolution. Practice drivers appear as each lap is recorded. A lap through pit lane is shown as a crossing. The available records cannot establish every handover time, so the viewer omits practice stint estimates and change alerts.

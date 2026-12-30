@@ -51,12 +51,19 @@ const forVisit = shape({ car: idField, visit: idField });
 const forReport = shape({ id: idField });
 const empty = shape({});
 const driverFields = { driverId: idField, driver: textField };
+const rosterList = listOf(shape(driverFields));
+function roster(value) {
+  const drivers = rosterList(value);
+  if (new Set(drivers.map(d => d.driverId)).size !== drivers.length)
+    throw new TypeError('Duplicate driver ID in roster');
+  return drivers;
+}
 const temperature = field(Number.isFinite, 'temperature');
 const eventTypes = {
   session: [empty, shape({ localStartMs: field((x) => msField(x) < 86400000, 'local time') }, { scoring: oneOf('best-lap'), driverTiming: oneOf('lap') })],
   entry: [forCar, shape({
     class: idField, grid: positive, team: textField, model: textField, ...driverFields,
-  })],
+  }, { roster })],
   lap: [shape({ car: idField, lap: positive }), shape({ lapMs: positive, inPit: oneOf(true, false, null) }, driverFields)],
   sector: [shape({ car: idField, lap: positive, sector: oneOf(1, 2, 3) }), shape({ splitMs: positive })],
   'pit.in': [forVisit, empty],
@@ -284,7 +291,7 @@ class RaceFeed {
   }
   register(n, data) {
     this.replay.byNum.set(n, { n, cls: data.class, grid: data.grid, team: data.team,
-      model: data.model, laps: [] });
+      model: data.model, roster: data.roster ?? [], laps: [] });
   }
   refreshEntries() {
     const race = this.replay;

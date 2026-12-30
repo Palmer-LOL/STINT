@@ -8,6 +8,14 @@ function sessionId(snapshot) {
 }
 const flags = { GF: 'green', FCY: 'full-course-yellow', FF: 'checkered', RED: 'red' };
 
+// The starting driver keeps the legacy ID. Other grid IDs depend only on
+// the declared roster, never on the order of appearances or participation.
+function daytonaDriver(c, name) {
+  const slot = c.roster?.indexOf(name) ?? -1;
+  const id = name === c.drivers[0] ? '0' : slot >= 0 ? 'grid-' + slot : c.drivers.indexOf(name);
+  return { driverId: c.n + ':' + id, driver: name };
+}
+
 function* daytonaEvents(snapshot) {
   if (snapshot.version !== 1) throw new TypeError('Unsupported snapshot version');
   const session = sessionId(snapshot);
@@ -20,10 +28,10 @@ function* daytonaEvents(snapshot) {
   add('session', {}, metadata, 0);
   for (const c of snapshot.cars) {
     const car = c.n;
-    const driver = (i) => ({ driverId: car + ':' + i, driver: c.drivers[i] });
-    // Reveal each additional driver only at their first handover.
+    const driver = (i) => daytonaDriver(c, c.drivers[i]);
     add('entry', { car }, {
       class: c.cls, grid: c.grid, team: c.team, model: c.model, ...driver(0),
+      ...(c.roster && !snapshot.practice ? { roster: c.roster.map(name => daytonaDriver(c, name)) } : {}),
     }, 0);
     c.pits.forEach(([enter, exit, from, to], i) => {
       const key = { car, visit: String(i + 1) };

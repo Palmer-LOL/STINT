@@ -77,7 +77,7 @@ function demoRace() {
       : ['A. Taylor', 'S. Silva', 'T. Ward', driver];
     const car = {
       n, cls, grid: cars.length + 1, team, model: models[index % models.length],
-      drivers, laps: [], pits: [], out: null,
+      drivers, roster: [...drivers].sort(), laps: [], pits: [], out: null,
     };
     const stops = Array.from({ length: 28 }, (_, k) =>
       (k + 1) * (cls === 'GTP' ? 30 : 32) + (pro && index > 1 ? index % 7 - 2 : 0));

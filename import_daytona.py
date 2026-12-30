@@ -86,6 +86,13 @@ def read_results(folder, spec):
                  laps=[], pits=[], out=None, finish=int(position),
                  best=ms(r['TIME' if practice else 'FL_TIME']) or None)
         check(c['drivers'][0], f'Missing starting driver on #{n}')
+        if not practice and 'stops.json' in files:
+            # Only the pre-race grid may supply the entry list. Some listed
+            # drivers never take the wheel. Keep lap and pit indexes separate.
+            names = [v for k, v in grid[n].items() if re.fullmatch(r'DRIVER_\d+', k) and v]
+            check(len(names) == len(set(names)), f'Ambiguous roster on #{n}')
+            if names:
+                c['roster'] = sorted(set(names + [c['drivers'][0]]))
         if dns:
             check(int(r['LAPS']) == 0, f'Nonstarter has laps on #{n}')
             c['status'] = 'dns'

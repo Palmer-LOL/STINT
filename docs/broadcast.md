@@ -44,7 +44,13 @@ The latest available race time is the simulated source time minus the delay, bou
 
 ## Driver alerts and saved state
 
-Follow one driver on the selected car. The list contains only drivers already seen on that car. STINT uses the driver's ID and car number, so two drivers with the same display name can be distinguished. A change needs a matching pit exit. Alerts fire when the required evidence is available on the watched clock, including when a later delivery completes the evidence. A repeated delivery, a rewind or a reload does not repeat a previously announced visit.
+Select a car, open **Driver alerts** and choose a name or **Every driver change**. A single watch follows that car even while you look at another entry. A driver watch covers the start and end of their stints. A car watch covers every confirmed change, excluding stops where the same driver continues.
+
+The alphabetical entry list comes from the pre-race grid. It gives no stint order or guarantee of participation. The dashboard, history and search still show only observed drivers. With older imports, choose an observed driver or follow all changes. Reimport from the grid to add the pre-race names. STINT uses car numbers and driver IDs, so separate drivers with the same display name can be distinguished.
+
+For a first-stint test in the 2026 race, follow Kenny Habul in #75 at the default practice point. The incoming alert appears at the same moment as Engel’s outgoing alert would. To repeat with a car watch, select **Every driver change** and reset the simulator to the practice point.
+
+A change needs a matching pit exit. Alerts fire when the required evidence is available on the watched clock, including when a later delivery completes the evidence. A repeated delivery, a rewind or a reload does not repeat a previously announced visit.
 
 Broadcast saves a small per-session record in browser storage by default. It includes the selected car, source and viewed times, delay, playback speed, catch-up mark, followed driver ID and visit IDs for announced and pending alerts. Reload keeps undismissed alerts in the queue. Reload opens paused. The replay mode has its own temporary mark. Browser storage for local files can depend on the browser and file location. If unavailable, the simulator runs in memory and explains this in **Simulator settings**.
 
@@ -66,7 +72,7 @@ The drill holds its serialized snapshot in memory. Ordinary page reloads still u
 
 For small rewinds the event reader can reverse up to 4,096 recent deliveries, including superseded revisions. For longer rewinds it constructs a fresh projection from the beginning. The simulator uses estimated delivery times from the [archive adapter](events.md#daytona-adapter-and-checks). Actual transport latency and connection recovery require separate tests with an approved live source.
 
-Run `node test_sync.js` to exercise late reports, source restrictions, rewind and recovery. Run `node test_broadcast.js` for synthetic clock, correction, reconnect and alert checks. With the local snapshot, `node test_daytona.js` also compares 60 cars at one-minute intervals and at the finish before and after rewinds. After building the broadcast file, run `python3 test_broadcast_ui.py` with [Playwright and Chromium](../README.md#tests) to check the offline desktop and phone interfaces, including an open stop on reload, the exact pass-confirmation boundary and the delayed finish.
+Run `node test_roster.js` for first-stint, same-name and car-wide watches. Run `node test_sync.js` to exercise late reports, source restrictions, rewind and recovery. Run `node test_broadcast.js` for synthetic clock, correction, reconnect and alert checks. With the local snapshot, `node test_daytona.js` also compares 60 cars at one-minute intervals and at the finish before and after rewinds. After building the broadcast file, run `python3 test_broadcast_ui.py` with [Playwright and Chromium](../README.md#tests) to check the offline desktop and phone interfaces, including an open stop on reload, the exact pass-confirmation boundary and the delayed finish.
 
 Run `node test_recovery.js` with the local archive for the full-race comparison. It writes and reads a temporary private checkpoint, denies the restored reader access to earlier archive records and removes the file. It checks every delivery, all three race log views for every car, standings at intervals of up to a minute and every alert for the watched driver. A separate pass cuts each car’s pit stream at every handover and checks outgoing drivers and eligible returning drivers.
 

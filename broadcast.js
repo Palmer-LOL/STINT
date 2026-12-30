@@ -9,6 +9,10 @@ function durationMs(value, max = Number.MAX_SAFE_INTEGER) {
   return value;
 }
 
+// null means every confirmed change on this car. Provider IDs are strings.
+const validWatchId = id => id === null || (typeof id === 'string' && id.trim().length > 0);
+const watches = (id, swap) => id === null || swap.from === id || swap.to === id;
+
 class BroadcastSession {
   #log;
   #feed;
@@ -47,10 +51,10 @@ class BroadcastSession {
     } else this.#display(Math.min(durationMs(state.time ?? this.limit), this.limit), false);
     const w = state.watch;
     if (snapshot && w !== null && (!w || !this.race.byNum.has(w.car) ||
-        typeof w.id !== 'string' || !w.id || !Array.isArray(w.pending) ||
+        !validWatchId(w.id) || !Array.isArray(w.pending) ||
         !Array.isArray(w.heard) || !w.heard.every((x) => typeof x === 'string')))
       throw new Error('Invalid driver watch');
-    if (w && this.race.byNum.has(w.car) && typeof w.id === 'string' && w.id) {
+    if (w && this.race.byNum.has(w.car) && validWatchId(w.id)) {
       this.watch = { car: w.car, id: w.id };
       this.#heard = new Set((Array.isArray(w.heard) ? w.heard : []).filter((x) => typeof x === 'string'));
       this.#alerts(false);
@@ -58,7 +62,7 @@ class BroadcastSession {
     if (this.watch && Array.isArray(w.pending)) {
       for (const visit of w.pending) {
         const swap = this.race.byNum.get(w.car).handovers.find((e) => e.visit === visit);
-        if (!swap || !this.#heard.has(visit) || (swap.from !== w.id && swap.to !== w.id) ||
+        if (!swap || !this.#heard.has(visit) || !watches(w.id, swap) ||
             this.#pending.some((e) => e.visit === visit)) {
           if (snapshot) throw new Error('Invalid pending alert');
           continue;
@@ -245,9 +249,17 @@ class BroadcastSession {
       this.#aligned.add(car);
     }
   }
+  driversFor(car) {
+    const c = this.race.byNum.get(car);
+    if (!c) throw new RangeError('Unknown car');
+    const names = new Map(c.roster.map(({ driverId, driver }) => [driverId, driver]));
+    c.driverIds.forEach((id, i) => names.set(id, c.drivers[i]));
+    return names;
+  }
   follow(car, id) {
-    if (!this.race.byNum.get(car)?.driverIds.includes(id))
-      throw new RangeError('Driver has not appeared on this car');
+    const drivers = this.driversFor(car);
+    if (id !== null && !drivers.has(id)) throw new RangeError('Unknown driver for this car');
+    if (this.watch?.car === car && this.watch.id === id) return;
     this.watch = { car, id };
     this.#pending = [];
     this.#heard.clear();
@@ -266,7 +278,7 @@ class BroadcastSession {
     this.#pending = this.#pending.filter((a) => changes.some((x) =>
       x.visit === a.visit && x.from === a.from && x.to === a.to));
     for (const swap of changes) {
-      if (swap.from !== id && swap.to !== id) continue;
+      if (!watches(id, swap)) continue;
       if (this.#heard.has(swap.visit)) continue;
       this.#heard.add(swap.visit);
       if (notify) this.#pending.push({ ...swap, car, incoming: swap.to === id });

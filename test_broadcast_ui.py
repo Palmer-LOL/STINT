@@ -69,7 +69,12 @@ def run(browser, path, width):
     assert "broadcast" in text("#windowError")
     click("#close")
     click("#follow")
-    assert page.locator("#watchDriver option").count() == 1
+    options = page.locator("#watchDriver option").all_text_contents()
+    expected = ["Every driver change", "Maro Engel"]
+    if ev("car().roster.length > 0"):
+        expected = ["Every driver change", "Chaz Mostert", "Kenny Habul", "Maro Engel", "Will Power"]
+    assert options == expected
+    assert page.locator("#watchDriver option:checked").inner_text() == "Maro Engel"
     click("#watchForm .primary")
     click('[data-car="4"]')
     # Rehearse a real interruption in isolation, including a failed first retry.

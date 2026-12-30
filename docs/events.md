@@ -53,7 +53,7 @@ This synthetic report says car 04 crossed the first sector line 31.240 seconds i
 ```
 
 - **Race time** `at` places a fact in the race, in nonnegative integer milliseconds from the actual start. Continue counting across midnight and past 24 hours.
-- **Availability** `receivedAt` is the earliest time the consumer can use that revision, on the same elapsed clock. It must be at least `at`. Stamp late reports when received. With a delayed broadcast, release only records with `receivedAt` at or before the viewer’s clock.
+- **Availability** `receivedAt` is the earliest time the consumer can use that revision, on the same elapsed clock. It must be at least `at`. Stamp late reports when received. The historical projection releases reports through the watched clock. See [video synchronization](#video-synchronization) for confirmed handovers.
 - **Delivery order** `seq` is a positive, increasing integer assigned by the adapter within a session. `receivedAt` is nondecreasing. Race time can go backwards. Gaps in sequence numbers are allowed. Preserve the counter across reconnects. Simultaneous reports within a channel are ordered by `at`, then `seq`.
 - **Identity** is the tuple `(session, type, key)`. Car numbers, visit IDs, report IDs, driver IDs and session IDs are nonempty strings without surrounding whitespace. Preserve `"04"` and `"4"` as distinct cars. Retain the same ID across edits. Keep driver identity separate from the display name.
 - **Revision** `rev` starts at 1. Send the entire replacement with a higher revision and fresh delivery metadata. A correction may change `at`. To withdraw a fact, send `data: null` with a higher revision. To change its key, withdraw the old key and issue the new one.
@@ -90,6 +90,12 @@ Lap numbers start at 1. Lap times, best times and splits are positive integer mi
 - The first flag defaults to unknown. An open caution continues until another flag. Set `phase` to `pass-around`, `final-wave-by`, `end` or null. Null leaves the procedure unchanged. Translate procedures in the adapter so the engine can interpret messages in any language. A procedure alone cannot establish the recipient of a wave-around.
 - An on-track recovery needs both green crossings and supporting evidence. The engine can confirm a reversal before it can locate the sector. Missing pit-line evidence prevents confirmation. See the [recovery rules](replay.md#lap-recoveries).
 - A checkered flag marks cars finished as they cross. Only a complete classification covering all entries switches the board to official order, at its delivery time. Keep the final results out of entry records. A final non-running status cannot establish the time of a retirement. In practice the official best can differ from the fastest provisional lap, or be null if no time was accepted.
+
+## Video synchronization
+
+`BroadcastSession` defaults to `timing: 'video'`. The simulator supplies a complete, ordered buffer. For a confirmed handover, show the change at the later of pit exit plus the video delay and the latest required report plus any mandatory hold. The optional `minDelay` is a minimum hold in milliseconds after receipt. It also sets a floor on the video delay. A live adapter must enforce its own access rules before exposing records to the viewer.
+
+Only first reports matching the car, visit and exit time can complete a buffered handover. A missing entry, unmatched exit, later lap or inferred stint cannot do so. The original delivery log, cursor and snapshot facts keep their receipt times. The viewer rebuilds the affected car from those facts before moving either clock. A rewind limits the buffer to what was available at the corresponding point in the video. A disconnect caps it at the last complete delivery boundary. Corrections, withdrawals, flags, lap cards and results keep the original receipt clock. Use `timing: 'receipt'` to replay all reports on that clock.
 
 ## Timing snapshots
 

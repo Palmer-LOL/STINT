@@ -37,6 +37,14 @@ def check(browser, url, width):
     assert page.is_visible("#returnNow")
     click("#returnNow")
     assert text("#time") == "11:24:00"
+    click("#delayButton")
+    assert page.input_value("#handoverTiming") == "video"
+    page.select_option("#handoverTiming", "receipt")
+    click("#sync .primary")
+    click("#delayButton")
+    assert page.input_value("#handoverTiming") == "receipt"
+    page.select_option("#handoverTiming", "video")
+    click("#sync .primary")
     click("#toggle")
     expect(page.locator("#time")).not_to_have_text("11:24:00")
     click("#toggle")

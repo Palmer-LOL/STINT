@@ -81,6 +81,8 @@ To repeat the import offline, replace `--download` with `--verify`. If you alrea
 2. Open **Driver alerts**, select **Maro Engel** and choose **Follow driver**. Press play at **10×**. The handover alert appears about 24 seconds later.
 3. To watch alongside a recording, switch to **1×** and adjust **Delay**. If STINT shows a stop five seconds before the video does, add five seconds.
 
+**Delay → Driver changes** uses the video delay to absorb late confirmations. If a report arrives after the video shows pit exit, the change appears as soon as it is confirmed and permitted. Choose **Replay report timing** to reproduce the original arrival delays.
+
 Try **Simulator → Test feed drop** to rehearse a disconnect during a handover without changing your saved broadcast.
 
 ### Try the overnight recap
@@ -137,6 +139,7 @@ The synthetic checks need Node.js 18 or newer and run without race data.
 ```sh
 node test_events.js
 node test_broadcast.js
+node test_sync.js
 node test_openwec.js
 ```
 

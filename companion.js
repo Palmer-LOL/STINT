@@ -239,23 +239,37 @@ function delayDialog() {
       <label for="secondsDelay">Broadcast delay in seconds</label>
       <div class="syncInput">
         <button type="button" id="minus" aria-label="One second less">−</button>
-        <input type="number" id="secondsDelay" value="${broadcast.delay / 1000}" min="0" max="86400" step="0.001" required inputmode="decimal">
+        <input type="number" id="secondsDelay" value="${broadcast.delay / 1000}" min="${broadcast.minDelay / 1000}" max="86400" step="0.001" required inputmode="decimal">
         <button type="button" id="plus" aria-label="One second more">+</button>
       </div>
       <div class="choices">${[0, 15, 30, 60, 120].map((n) =>
         `<button type="button" data-delay="${n}">${n}s</button>`).join('')}</div>
       <p>Increase the delay if timing is ahead of the video. Each second here is a second of race time at any playback speed.</p>
+      <label for="handoverTiming">Driver changes</label>
+      <select id="handoverTiming">
+        <option value="video">Match pit exit on video</option>
+        <option value="receipt">Replay report timing</option>
+      </select>
+      <p id="timingHint"></p>
       <p class="readout">Broadcast elapsed <output id="previewTime"></output></p>
       <div class="row"><button class="primary right" type="submit">Apply delay</button></div>
     </form>`);
   const input = $('secondsDelay');
+  const timing = $('handoverTiming');
+  timing.value = broadcast.timing;
+  timing.onchange = () => {
+    $('timingHint').textContent = timing.value === 'video'
+      ? 'Show a confirmed change when you see the car leave the pits. If confirmation arrives later, show it then.'
+      : 'Apply the full broadcast delay after each report arrives, including driver changes.';
+  };
+  timing.onchange();
   const preview = () => {
     const delay = Math.round(input.valueAsNumber * 1000);
     $('previewTime').textContent = input.validity.valid ?
       clock(Math.max(0, broadcast.source - delay)) : '—';
   };
   function set(n) {
-    input.value = Math.round(clamp(n, 0, 86400) * 1000) / 1000;
+    input.value = Math.round(clamp(n, +input.min, 86400) * 1000) / 1000;
     preview();
   }
   input.oninput = preview;
@@ -268,7 +282,7 @@ function delayDialog() {
     e.preventDefault();
     const delay = Math.round(input.valueAsNumber * 1000);
     $('dialog').close();
-    broadcast.setDelay(delay);
+    broadcast.setDelay(delay, timing.value);
     bindBroadcast(true);
   };
 }

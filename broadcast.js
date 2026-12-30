@@ -21,12 +21,16 @@ class BroadcastSession {
   #pending = [];
   #coverage = Infinity;
   #available = Infinity;
+  #aligned = new Set();
 
   constructor(session, log, end, state = {}, snapshot = null) {
     this.#session = session;
     this.#log = log;
     this.#end = durationMs(end);
-    this.delay = durationMs(state.delay ?? 0, maxDelayMs);
+    this.minDelay = durationMs(state.minDelay ?? 0, maxDelayMs);
+    this.delay = Math.max(this.minDelay, durationMs(state.delay ?? 0, maxDelayMs));
+    this.timing = state.timing ?? 'video';
+    if (!['video', 'receipt'].includes(this.timing)) throw new RangeError('Invalid timing mode');
     this.source = durationMs(state.source ?? 0, end + maxDelayMs);
     this.watch = null;
     this.#heard = new Set();
@@ -37,6 +41,9 @@ class BroadcastSession {
       if (this.time !== state.time || this.time > this.limit || this.buffering ||
           this.#index < this.#feed.latest.size || this.#index > this.#feed.seq)
         throw new Error('Invalid checkpoint cursor');
+      // Restoring a stalled clock must not pre-acknowledge alerts that
+      // belong to the upcoming recovery batch.
+      this.#align(durationMs(snapshot.bufferThrough ?? this.time, this.source));
     } else this.#display(Math.min(durationMs(state.time ?? this.limit), this.limit), false);
     const w = state.watch;
     if (snapshot && w !== null && (!w || !this.race.byNum.has(w.car) ||
@@ -87,6 +94,7 @@ class BroadcastSession {
     if (this.buffering) throw new Error('Cannot checkpoint before the start');
     return JSON.stringify({
       version: 1, session: this.#session, end: this.#end, offset: this.#index,
+      bufferThrough: Math.min(this.source, this.#coverage),
       state: this.state(), feed: this.#feed.snapshot(),
     });
   }
@@ -103,6 +111,7 @@ class BroadcastSession {
     if (batch.through !== through || !Number.isSafeInteger(batch.to) || batch.to < next.offset ||
         batch.to > log.length || log[batch.to]?.receivedAt <= through)
       throw new Error('Invalid recovery boundary');
+    next.#clearAlignment();
     const delivered = new Map();
     let duplicates = 0;
     for (const { offset, event } of batch.packets) {
@@ -131,6 +140,7 @@ class BroadcastSession {
     }
     if (next.offset !== batch.to) throw new Error('Incomplete recovery response');
     next.#feed.advanceTo(through);
+    next.#align();
     next.#alerts(true);
     next.recovery = { from: s.offset, to: next.offset, through, duplicates };
     return next;
@@ -149,9 +159,11 @@ class BroadcastSession {
   seek(time) {
     this.#display(Math.min(durationMs(time), this.limit), false);
   }
-  setDelay(delay) {
+  setDelay(delay, timing = this.timing) {
     const reviewing = this.reviewing;
-    this.delay = durationMs(delay, maxDelayMs);
+    if (!['video', 'receipt'].includes(timing)) throw new RangeError('Invalid timing mode');
+    this.delay = Math.max(this.minDelay, durationMs(delay, maxDelayMs));
+    this.timing = timing;
     this.#display(reviewing ? Math.min(this.time, this.limit) : this.limit, true);
   }
   // Explicit simulation setup is the only control that can reposition the
@@ -164,6 +176,7 @@ class BroadcastSession {
     this.#display(this.limit, false);
   }
   #display(target, notify) {
+    this.#clearAlignment();
     const gridOnly = this.buffering > 0;
     let reset = !this.#feed || this.#gridOnly !== gridOnly;
     if (!reset && target < this.time) {
@@ -185,7 +198,52 @@ class BroadcastSession {
         this.#feed.ingest(record);
     }
     this.#feed.advanceTo(target);
+    this.#align();
     this.#alerts(notify);
+  }
+  // Keep the delivery cursor, winning revisions and undo history on the
+  // original receipt clock. Only the visible car projection borrows evidence
+  // from the verified buffer. Rebuild it before moving either clock.
+  #clearAlignment() {
+    for (const car of this.#aligned) this.#feed.rebuild(car, this.#feed.entries.get(car));
+    this.#aligned.clear();
+  }
+  #align(coverage = this.#coverage) {
+    if (this.timing !== 'video' || this.buffering || this.race.usesLapDrivers) return;
+    // A rewind must see the buffer at that instant, even if more has arrived.
+    const through = Math.min(coverage, this.source, this.time + this.delay) - this.minDelay;
+    if (through <= this.time) return;
+    const visits = new Map();
+    for (let i = this.#index; i < Math.min(this.#available, this.#log.length); i++) {
+      const raw = this.#log[i];
+      if (raw.receivedAt > through) break;
+      if (raw.type !== 'pit.in' && raw.type !== 'pit.out' && raw.type !== 'driver.change') continue;
+      if (raw.at > this.time && raw.rev === 1) continue;
+      const e = decodePacket(raw);
+      if (e.session !== this.#session) throw new Error('Wrong buffered session');
+      const { car, visit } = e.key;
+      const entry = this.#feed.entries.get(car);
+      if (!entry?.entry) continue;
+      const key = JSON.stringify([car, visit]);
+      if (!visits.has(key)) visits.set(key, { car, visit, facts: { ...entry.visits.get(visit) } });
+      const row = visits.get(key);
+      // New reports only. Never pull a correction, withdrawal or a stale
+      // resend across the watched clock, even if its race time is earlier.
+      if (e.rev !== 1 || !e.data) row.blocked = true;
+      else if (!Object.hasOwn(row.facts, e.type)) row.facts[e.type] = e;
+    }
+    const cars = new Map();
+    for (const { car, visit, facts, blocked } of visits.values()) {
+      const start = facts['pit.in'], exit = facts['pit.out'], change = facts['driver.change'];
+      if (blocked || !start || !exit || !change || start.at >= exit.at || exit.at !== change.at) continue;
+      const entry = this.#feed.entries.get(car);
+      if (!cars.has(car)) cars.set(car, { ...entry, visits: new Map(entry.visits) });
+      cars.get(car).visits.set(visit, facts);
+    }
+    for (const [car, entry] of cars) {
+      this.#feed.rebuild(car, entry);
+      this.#aligned.add(car);
+    }
   }
   follow(car, id) {
     if (!this.race.byNum.get(car)?.driverIds.includes(id))
@@ -218,7 +276,7 @@ class BroadcastSession {
     const watch = this.watch && {
       ...this.watch, heard: [...this.#heard], pending: this.#pending.map((x) => x.visit),
     };
-    return { source: this.source, delay: this.delay, time: this.time, watch };
+    return { source: this.source, delay: this.delay, minDelay: this.minDelay, timing: this.timing, time: this.time, watch };
   }
 }
 if (typeof module !== 'undefined') module.exports = { BroadcastSession };

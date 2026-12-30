@@ -24,7 +24,8 @@ send('flag', { id: 'restart' }, { state: 'green' }, 3600);
 send('flag', { id: 'finish' }, { state: 'checkered' }, 3900);
 send('lap', { car, lap: 2 }, { lapMs: 2000, inPit: false }, 4000);
 send('classification', {}, { results: [{ car, position: 1, bestMs: 2000 }] }, 4100);
-const create = (state) => new BroadcastSession(session, records, 4100, state);
+// The receipt-clock option preserves the exact historical delivery timeline.
+const create = (state) => new BroadcastSession(session, records, 4100, { timing: 'receipt', ...state });
 const selected = (b) => b.race.board(b.time).ids.get(car);
 const b = create({ source: 3000, delay: 1000 });
 assert.equal(b.time, 2000);
@@ -118,7 +119,7 @@ const returning = { car, visit: 'two' };
 send('pit.in', returning, {}, 4500);
 send('pit.out', returning, {}, 5300);
 send('driver.change', returning, { driverId: 'a', driver: 'First' }, 5300, 5400);
-const second = new BroadcastSession(session, records, 6000, { source: 4800, delay: 500 });
+const second = new BroadcastSession(session, records, 6000, { source: 4800, delay: 500, timing: 'receipt' });
 second.follow(car, 'a');
 second.advance(1099);
 assert.equal(second.notice, null);
@@ -136,7 +137,7 @@ console.log('OK · incoming alert and delay changes after the final delivery');
 // An independent delivery cursor catches gaps even if provider sequence
 // numbers skip. The snapshot contains a change still waiting for its exit.
 const sparse = records.map((e) => ({ ...e, seq: e.seq * 10 }));
-const open = new BroadcastSession(session, sparse, 6000, { source: 3100, delay: 500 });
+const open = new BroadcastSession(session, sparse, 6000, { source: 3100, delay: 500, timing: 'receipt' });
 open.follow(car, 'a');
 assert.throws(() => open.disconnect(8), /boundary/);
 open.disconnect(9);
